@@ -5,7 +5,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q PinDrop.zip
+      - run: unzip -q "PinDrop v0.2.zip"
       - run: rustup target add aarch64-apple-ios && brew install xcodegen
       - run: cd PinDrop/rust && IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
       - run: cd PinDrop && xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
