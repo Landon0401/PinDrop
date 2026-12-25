@@ -1,0 +1,17 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q PinDrop.zip
+      - run: rustup target add aarch64-apple-ios && brew install xcodegen
+      - run: cd PinDrop/rust && IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
+      - run: cd PinDrop && xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
+      - run: cd PinDrop && xcodegen && xcodebuild -quiet -project PinDrop.xcodeproj -scheme PinDrop -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build
+      - run: cd PinDrop && mkdir Payload && cp -r dd/Build/Products/Release-iphoneos/PinDrop.app Payload/ && zip -qr PinDrop.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinDrop
+          path: PinDrop/PinDrop.ipa
