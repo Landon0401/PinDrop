@@ -6,8 +6,6 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Unzip source
-        script: unzip -q "PinDrop v0.2.zip"
       - name: Install tools
         script: |
           set -e
@@ -26,10 +24,59 @@ workflows:
           set -e
           cd PinDrop
           xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
-          xcodegen
+          xcodegen generate
           xcodebuild -project PinDrop.xcodeproj -scheme PinDrop -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build
           mkdir Payload
           cp -r dd/Build/Products/Release-iphoneos/PinDrop.app Payload/
           zip -r PinDrop.ipa Payload
     artifacts:
       - PinDrop/PinDrop.ipa
+
+  # PinDrop — Terminus branch CI.
+  # Per-file ARC / IOKit flags now live in PinDrop/project.yml, not in CI.
+  terminus-experimental:
+    name: PinDrop — Terminus (experimental)
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: feat/terminus-backend
+          include: true
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install tools
+        script: |
+          set -e
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          command -v xcodegen || brew install xcodegen
+      - name: Build Rust library
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cd PinDrop/rust
+          IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
+      - name: Build & package unsigned .ipa
+        script: |
+          set -euo pipefail
+          cd PinDrop
+          xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
+          xcodegen generate
+          xcodebuild build \
+            -project PinDrop.xcodeproj \
+            -scheme PinDrop \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R dd/Build/Products/Release-iphoneos/PinDrop.app Payload/
+          zip -qry PinDrop-terminus-unsigned.ipa Payload
+    artifacts:
+      - PinDrop/PinDrop-terminus-unsigned.ipa

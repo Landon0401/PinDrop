@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "terminus_range": ">=27.0 <27.3",
+  "updated_at": "2026-12-28",
+  "entries": [
+    {
+      "machine": "iPhone18,3",
+      "marketing_name": "iPhone 17",
+      "chip": "A19",
+      "os_versions": ["27.2"],
+      "verified_builds": [],
+      "offsets": {
+        "allproc_off": "0x0",
+        "pid_off": "0x0",
+        "ucred_off": "0x0",
+        "ofiles_off": "0x0"
+      },
+      "notes": "PLACEHOLDER — run Settings › Engine › Terminus dry run on the device and copy allproc / pid_off / ucred_off from the result line into this entry (allproc_off = unslid kernel VA, pid_off = p_pid offset, ucred_off = p_proc_ro->p_ucred offset; ofiles_off is reserved and may stay 0x0). verified_builds may stay empty to cover the whole 27.2.x line, or pin exact builds like [\"24C65\"] for strict matching."
+    }
+  ]
+}

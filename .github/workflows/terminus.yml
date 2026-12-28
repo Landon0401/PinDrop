@@ -1,0 +1,49 @@
+name: PinDrop Terminus CI
+
+on:
+  push:
+    branches: [feat/terminus-backend]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Compile-checks the Terminus engine (IOKit/IOSurface, ARC kernel core,
+      # bridging header) and packages an unsigned .ipa for Sideloadly.
+      - name: Install tools
+        run: rustup target add aarch64-apple-ios && brew install xcodegen
+
+      - name: Build Rust library
+        run: cd PinDrop/rust && IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
+
+      - name: Make IDevice.xcframework
+        run: cd PinDrop && xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd PinDrop
+          xcodegen generate
+          xcodebuild build \
+            -project PinDrop.xcodeproj \
+            -scheme PinDrop \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package Payload
+        run: |
+          set -euo pipefail
+          cd PinDrop
+          mkdir -p Payload
+          cp -R dd/Build/Products/Release-iphoneos/PinDrop.app Payload/
+          zip -qry PinDrop-terminus-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinDrop-terminus-unsigned
+          path: PinDrop/PinDrop-terminus-unsigned.ipa
