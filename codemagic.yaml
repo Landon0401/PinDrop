@@ -1,0 +1,35 @@
+workflows:
+  ipa:
+    name: PinDrop IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Unzip source
+        script: unzip -q "PinDrop v0.2.zip"
+      - name: Install tools
+        script: |
+          set -e
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          command -v xcodegen || brew install xcodegen
+      - name: Build Rust library
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cd PinDrop/rust
+          IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
+      - name: Build app and package IPA
+        script: |
+          set -e
+          cd PinDrop
+          xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
+          xcodegen
+          xcodebuild -project PinDrop.xcodeproj -scheme PinDrop -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -r dd/Build/Products/Release-iphoneos/PinDrop.app Payload/
+          zip -r PinDrop.ipa Payload
+    artifacts:
+      - PinDrop/PinDrop.ipa
