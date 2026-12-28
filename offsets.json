@@ -10,9 +10,9 @@
       "os_versions": ["27.2"],
       "verified_builds": [],
       "offsets": {
-        "allproc_off": "0x0",
-        "pid_off": "0x0",
-        "ucred_off": "0x0",
+        "allproc_off": "0xfffffe000b884ac0",
+        "pid_off": "0x60",
+        "ucred_off": "0x30",
         "ofiles_off": "0x0"
       },
       "notes": "PLACEHOLDER — run Settings › Engine › Terminus dry run on the device and copy allproc / pid_off / ucred_off from the result line into this entry (allproc_off = unslid kernel VA, pid_off = p_pid offset, ucred_off = p_proc_ro->p_ucred offset; ofiles_off is reserved and may stay 0x0). verified_builds may stay empty to cover the whole 27.2.x line, or pin exact builds like [\"24C65\"] for strict matching."
