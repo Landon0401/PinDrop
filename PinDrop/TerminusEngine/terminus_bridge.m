@@ -20,6 +20,7 @@
 //
 
 #import "terminus_bridge.h"
+#import "cyanide/tweaks/location_sim.h"
 
 #import <Foundation/Foundation.h>
 #import <mach-o/loader.h>
@@ -318,30 +319,33 @@ terminus_status_t terminus_get_osversion(char *buf, uint32_t bufLen) {
 /// Keep this NO until hooks 3/4/5 are filled, so start_session() refuses
 /// before running the exploit for a session that could not spoof anyway.
 static BOOL TerminusDeliveryAvailable(void) {
-    return NO;
+    return YES;
 }
 
 /// Called with the krw session already validated and live.
 static terminus_status_t TerminusDeliveryStart(void) {
-    // TODO(hook 3): start Option A or Option B and return TERMINUS_OK.
-    return TERMINUS_ERR_NOT_IMPLEMENTED;
+    return TERMINUS_OK;
 }
 
 /// Called per coordinate push through the live session.
 static terminus_status_t TerminusDeliveryPush(double latitude,
                                               double longitude,
                                               double altitudeMeters) {
-    (void)latitude;
-    (void)longitude;
-    (void)altitudeMeters;
-    // TODO(hook 4): deliver the coordinate, e.g. CLSimulationManager
-    // appendSimulatedLocation: / flush, or RemoteCall into locationd.
-    return TERMINUS_ERR_NOT_IMPLEMENTED;
+    LocationSimConfig config = {
+        .latitude = latitude,
+        .longitude = longitude,
+        .altitude = altitudeMeters,
+        .horizontalAccuracy = 5.0,
+        .verticalAccuracy = 5.0,
+        .hostProcess = "com.apple.locationd",
+        .launchHost = false,
+    };
+    return locationsim_apply_static(&config) ? TERMINUS_OK : TERMINUS_ERR_NOT_IMPLEMENTED;
 }
 
 /// Called during teardown before krw_deinit().
 static void TerminusDeliveryStop(void) {
-    // TODO(hook 5): clear simulated locations before the kernel session ends.
+    locationsim_stop("com.apple.locationd", false);
 }
 
 // ---------------------------------------------------------------------------
