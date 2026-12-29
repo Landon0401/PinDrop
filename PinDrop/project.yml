@@ -62,6 +62,7 @@ targets:
         excludes:
           - "**/*.md"
           - "**/*.txt"
+          - "**/*.h"
           - "terminus/resources/*.hwx"
     dependencies:
       - sdk: IOKit.framework
