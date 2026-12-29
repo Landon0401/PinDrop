@@ -23,10 +23,13 @@ inside `PinDrop v0.2.zip`). The old zip files are kept for history.
 - Terminus core: vendored from `34306/FilzaJailed27`, see
   `PinDrop/TerminusEngine/NOTICE.md` (GPL-3.0).
 
-Still to do on device: run the dry run on the iPhone 17 (iOS 27.2), paste the
-reported `allproc`, `pid_off` and `ucred_off` into both `offsets.json` copies,
-and wire the location delivery hooks (3/4/5 in
-`PinDrop/TerminusEngine/terminus_bridge.m`) before Tunnel-Free spoofing can
-start. Until then the toggle stays off when offsets are placeholders, and
-`terminus_start_session()` returns "location delivery backend is not wired
-yet".
+Status: the iPhone 17 (iOS 27.2) offsets are filled in from the device dry run.
+The dry run works. Tunnel-Free spoofing does not work yet: the Cyanide
+location driver needs a Duo SpringBoard RemoteCall session, and
+`PinDrop/TerminusEngine/cyanide/TaskRop/duo_milestone.h` is a stub in this
+port. `terminus_delivery_available()` therefore returns false, the pre-flight
+gate keeps the Tunnel-Free toggle off, and `terminus_start_session()` refuses
+before the exploit with "Tunnel-Free location delivery is not available in
+this build". To enable it, port the real Duo session from upstream
+Cyanide-terminus and set `TERMINUS_DELIVERY_BACKEND_ENABLED` to 1 in
+`PinDrop/TerminusEngine/terminus_bridge.m`.

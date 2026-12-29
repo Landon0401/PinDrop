@@ -1,6 +1,37 @@
 # AI handoff — PinDrop × Terminus integration
 
-Date: 2026-12-28. Read this before you change anything.
+Date: 2026-12-28, updated 2026-12-29. Read this before you change anything.
+
+## 2026-12-29 update — read first
+
+Origin `feat/terminus-backend` is now at `a846b10` (5 commits ahead of `main`,
+CI green). That commit added a large `PinDrop/TerminusEngine/cyanide/` port
+and set `TerminusDeliveryAvailable()` to YES, so the app ran the exploit and
+then failed at the first coordinate push.
+
+The port is not complete. These files are stubs:
+
+- `cyanide/TaskRop/duo_milestone.h` — every `krw_duo_general_*` function
+  returns failure/0. This is the Duo SpringBoard RemoteCall session, the only
+  RemoteCall transport on iOS 27. Without it the location driver cannot reach
+  locationd.
+- `cyanide/kexploit/duo_milestone.h` — `KRWDuoRemoteCallOffsetsForCurrentTarget()`
+  returns NULL.
+- `cyanide/LogTextView.h` and `cyanide/SettingsViewController.h` — no-op.
+
+Therefore Tunnel-Free spoofing cannot work yet. The bridge now sets
+`TERMINUS_DELIVERY_BACKEND_ENABLED` to 0, exposes
+`terminus_delivery_available()`, and makes `terminus_check_support()` and
+`terminus_start_session()` refuse early with "Tunnel-Free location delivery is
+not available in this build". The enabled path (macro = 1) is also corrected to
+target `locationd` (process name, not the bundle ID) and to report
+`TERMINUS_ERR_EXPLOIT_FAILED` when a push fails.
+
+Real remaining work: port the Duo session and its dependencies from upstream
+`kolbicz/Cyanide-terminus` (`Cyanide/terminus/sources/krw/duo_milestone.m` is
+about 584 KB, plus `rc_layout`, `target`, `transport`, `duo_worker_io`), then
+flip the macro to 1 and test on the device. Do not flip it before that.
+
 
 ## 1. Goal
 
@@ -173,11 +204,11 @@ scaffold is at `C:\Users\yash\PinDrop-Terminus-Integration` (do not edit it).
    `offsets.json`.
 5. **Hooks 3/4 (location delivery) are NOT implemented.** The FilzaJailed27
    core has kernel R/W, KASLR, KPF (patchfinder), sandbox tokens, but no CoreLocation
-   delivery. `TerminusDeliveryAvailable()` returns `NO`, so
-   `terminus_start_session()` fails fast with
+   delivery. `terminus_delivery_available()` returns false, so
+   `terminus_check_support()` and `terminus_start_session()` fail fast with
    `TERMINUS_ERR_NOT_IMPLEMENTED` before exploiting. This is deliberate
-   safety. Tunnel-Free toggle therefore stays off until (a) real offsets pass
-   and (b) hooks 3/4 are ported. `krw_sandbox_issue_tokens` exists in the
+   safety. See the 2026-12-29 update above: the Cyanide driver is compiled in
+   but its Duo session is a stub. `krw_sandbox_issue_tokens` exists in the
    core but is not needed for location spoofing.
 6. **Manifest gate:** exact build pin wins, else major.minor; `manifest_version
    == 1` required. Remote URL points at `main`; before merging, the app uses

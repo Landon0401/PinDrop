@@ -40,7 +40,7 @@ typedef enum {
     TERMINUS_ERR_ALREADY_INITED    = 6,
     TERMINUS_ERR_EXPLOIT_FAILED    = 7,
     TERMINUS_ERR_IO                = 8,
-    TERMINUS_ERR_NOT_IMPLEMENTED   = 9,  // location delivery backend not wired yet
+    TERMINUS_ERR_NOT_IMPLEMENTED   = 9,  // Tunnel-Free delivery backend unavailable
     TERMINUS_ERR_INVALID_ARG       = 10, // bad coordinate or argument
 } terminus_status_t;
 
@@ -99,9 +99,14 @@ terminus_status_t terminus_dry_run(const terminus_kernel_offsets_t *offsets,
 typedef uint32_t terminus_session_t;
 #define TERMINUS_NO_SESSION 0
 
+/// True only when a real location delivery backend is linked in. Currently
+/// false: the Cyanide location driver needs the Duo SpringBoard RemoteCall
+/// session, which is a stub in this port.
+bool terminus_delivery_available(void);
+
 /// Full session: validate offsets, bring up krw, start location delivery.
-/// Returns TERMINUS_ERR_NOT_IMPLEMENTED until the location delivery backend
-/// (VENDOR HOOK 3/4/5 in terminus_bridge.m) is wired in.
+/// Returns TERMINUS_ERR_NOT_IMPLEMENTED while terminus_delivery_available()
+/// is false, before any exploit runs.
 terminus_status_t terminus_start_session(const terminus_kernel_offsets_t *offsets,
                                          terminus_session_t *outSession);
 

@@ -12,11 +12,18 @@
 //               layout with the manifest offsets -> krw_deinit
 //    • Hook 5 — teardown: krw_deinit + attempt-marker cleanup
 //  What is still gated:
-//    • Hook 3/4 — location delivery (Option A ucred/CLSimulationManager or
-//      Option B RemoteCall into locationd) is not part of the vendored core.
-//      TerminusDeliveryAvailable() returns NO, so terminus_start_session()
-//      refuses before running the exploit. Fill the three
-//      TerminusDelivery* functions below to enable Tunnel-Free spoofing.
+//    • Hook 3/4 — location delivery. The Cyanide driver
+//      (cyanide/tweaks/location_sim.m) is compiled in, but it needs a
+//      Cyanide "Duo SpringBoard" RemoteCall session. That session
+//      (cyanide/TaskRop/duo_milestone.h) is a stub in this port: every
+//      krw_duo_general_* function returns failure. So delivery cannot work
+//      yet, and TERMINUS_DELIVERY_BACKEND_ENABLED stays 0. Pre-flight and
+//      start_session() then refuse with a clear reason instead of running
+//      the exploit for a session that could not spoof.
+//
+//      To enable: port the real Duo session (upstream Cyanide-terminus
+//      supplies cyanide/terminus/sources/krw/duo_milestone.m, about
+//      580 KB) and its dependencies, then set the macro below to 1.
 //
 
 #import "terminus_bridge.h"
@@ -50,6 +57,12 @@
 #define TERMINUS_MAX_PANICS 2
 #define TERMINUS_BOOT_COOLDOWN_SECONDS 90.0
 #define TERMINUS_RETRY_COOLDOWN_SECONDS 45.0
+
+/// 1 only when a real location delivery backend is linked in.
+/// Keep 0 while cyanide/TaskRop/duo_milestone.h is a stub.
+#ifndef TERMINUS_DELIVERY_BACKEND_ENABLED
+#define TERMINUS_DELIVERY_BACKEND_ENABLED 0
+#endif
 
 #define TERMINUS_SESSION_HANDLE 1
 
@@ -277,7 +290,7 @@ const char *terminus_status_string(terminus_status_t status) {
         case TERMINUS_ERR_ALREADY_INITED:    return "a Terminus session is already live";
         case TERMINUS_ERR_EXPLOIT_FAILED:    return "exploit failed";
         case TERMINUS_ERR_IO:                return "sysctl/kernel read error";
-        case TERMINUS_ERR_NOT_IMPLEMENTED:   return "location delivery backend is not wired yet";
+        case TERMINUS_ERR_NOT_IMPLEMENTED:   return "Tunnel-Free location delivery is not available in this build";
         case TERMINUS_ERR_INVALID_ARG:       return "invalid coordinate or argument";
     }
     return "unknown Terminus error";
@@ -302,50 +315,68 @@ terminus_status_t terminus_get_osversion(char *buf, uint32_t bufLen) {
 // ---------------------------------------------------------------------------
 // VENDOR HOOKS 3/4/5 — location delivery.
 //
-// The vendored FilzaJailed27 core gives kernel read/write (krw) and the
-// sandbox token helpers, but it does NOT contain code that tells CoreLocation
-// to publish a simulated location. Port ONE of these into the three functions
-// below, using a live krw session (hook 3 runs after krw_init):
+// The driver is Cyanide's location_sim: it opens a RemoteCall session into
+// locationd and drives CLSimulationManager there (appendSimulatedLocation:,
+// flush, startLocationSimulation). On iOS 27 Cyanide's only RemoteCall
+// transport is the Duo SpringBoard general session, and that session is a
+// stub in this port. The driver therefore cannot reach locationd yet.
 //
-//   Option A: patch this process's ucred / CoreLocation entitlement in kernel
-//             memory, then drive CLSimulationManager in-process.
-//   Option B: RemoteCall into locationd (Cyanide-terminus style) and call
-//             appendSimulatedLocation: / flush there.
-//
-// TerminusDeliveryPush must stay cheap (joystick ticks / route waypoints).
+// Keep TERMINUS_DELIVERY_BACKEND_ENABLED at 0 until the Duo session is real.
+// That makes the pre-flight gate and start_session() fail early, before the
+// exploit, with a clear reason.
 // ---------------------------------------------------------------------------
 
 /// Cheap pre-check: YES only when a real delivery backend is compiled in.
-/// Keep this NO until hooks 3/4/5 are filled, so start_session() refuses
-/// before running the exploit for a session that could not spoof anyway.
+bool terminus_delivery_available(void) {
+    return TERMINUS_DELIVERY_BACKEND_ENABLED ? true : false;
+}
+
 static BOOL TerminusDeliveryAvailable(void) {
-    return YES;
+    return terminus_delivery_available() ? YES : NO;
 }
 
 /// Called with the krw session already validated and live.
 static terminus_status_t TerminusDeliveryStart(void) {
+#if TERMINUS_DELIVERY_BACKEND_ENABLED
     return TERMINUS_OK;
+#else
+    return TERMINUS_ERR_NOT_IMPLEMENTED;
+#endif
 }
 
 /// Called per coordinate push through the live session.
 static terminus_status_t TerminusDeliveryPush(double latitude,
                                               double longitude,
                                               double altitudeMeters) {
+#if TERMINUS_DELIVERY_BACKEND_ENABLED
+    // RemoteCall looks the target up by process name, not by bundle ID.
     LocationSimConfig config = {
         .latitude = latitude,
         .longitude = longitude,
         .altitude = altitudeMeters,
         .horizontalAccuracy = 5.0,
         .verticalAccuracy = 5.0,
-        .hostProcess = "com.apple.locationd",
+        .hostProcess = "locationd",
         .launchHost = false,
     };
-    return locationsim_apply_static(&config) ? TERMINUS_OK : TERMINUS_ERR_NOT_IMPLEMENTED;
+    BOOL applied = locationsim_apply_static(&config) ? YES : NO;
+    if (!applied) {
+        NSLog(@"[Terminus] locationd delivery failed (%.6f, %.6f)", latitude, longitude);
+        return TERMINUS_ERR_EXPLOIT_FAILED;
+    }
+    return TERMINUS_OK;
+#else
+    (void)latitude; (void)longitude; (void)altitudeMeters;
+    NSLog(@"[Terminus] push refused: no location delivery backend linked in");
+    return TERMINUS_ERR_NOT_IMPLEMENTED;
+#endif
 }
 
 /// Called during teardown before krw_deinit().
 static void TerminusDeliveryStop(void) {
-    locationsim_stop("com.apple.locationd", false);
+#if TERMINUS_DELIVERY_BACKEND_ENABLED
+    locationsim_stop("locationd", false);
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -367,6 +398,12 @@ terminus_status_t terminus_check_support(const terminus_kernel_offsets_t *offset
     // terminus_start_session(), done before any kernel write.
     if (!offsets_look_sane(offsets)) {
         return TERMINUS_ERR_BAD_OFFSETS;
+    }
+
+    // No delivery backend means the Tunnel-Free toggle must stay off, with
+    // this reason, instead of letting a run start and fail after the exploit.
+    if (!TerminusDeliveryAvailable()) {
+        return TERMINUS_ERR_NOT_IMPLEMENTED;
     }
     return TERMINUS_OK;
 }
@@ -491,7 +528,8 @@ terminus_status_t terminus_start_session(const terminus_kernel_offsets_t *offset
     if (!offsets_look_sane(offsets)) return TERMINUS_ERR_BAD_OFFSETS;
 
     // VENDOR HOOK 3 gate: do not exploit for a session that has no way to
-    // deliver a location. Remove this gate once TerminusDeliveryStart is real.
+    // deliver a location. Remove this gate once the delivery backend is real
+    // (TERMINUS_DELIVERY_BACKEND_ENABLED = 1).
     if (!TerminusDeliveryAvailable()) {
         return TERMINUS_ERR_NOT_IMPLEMENTED;
     }
