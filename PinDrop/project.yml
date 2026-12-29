@@ -70,6 +70,10 @@ targets:
       base:
         PRODUCT_NAME: TerminusDuo
         CLANG_ENABLE_OBJC_ARC: YES
+        # The app target has its own copies of krw.h, grabkernel.h and
+        # kaslr_slide.h. A shared header map picked those older ones.
+        USE_HEADERMAP: NO
+        ALWAYS_SEARCH_USER_PATHS: NO
         OTHER_LDFLAGS: "-lc++ -lz -lcompression -lsandbox"
         HEADER_SEARCH_PATHS:
           - "$(inherited)"
