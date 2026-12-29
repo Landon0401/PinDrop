@@ -70,6 +70,9 @@ targets:
       base:
         PRODUCT_NAME: TerminusDuo
         CLANG_ENABLE_OBJC_ARC: YES
+        # The Duo code uses PAC instructions (pauth).
+        ARCHS: "arm64e"
+        VALID_ARCHS: "arm64e"
         # The app target has its own copies of krw.h, grabkernel.h and
         # kaslr_slide.h. A shared header map picked those older ones.
         USE_HEADERMAP: NO
