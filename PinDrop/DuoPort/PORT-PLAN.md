@@ -44,12 +44,12 @@ close to upstream so relative includes work:
    against its own vendored core. Long term, either the app switches to this
    core or the bridge keeps both.
 3. **Exact build support.** The Duo layout table is exact device and build.
-   It has rows for `iPhone18,3` on `24B119` and many other pairs, but NOT for the
-   iOS 27.2 beta 3 build `24B5099f`. `krw_duo_remotecall_milestone_is_supported()`
-   rejects any pair without a row before it touches the kernel. To use the port
-   on the test iPhone 17, the phone must run iOS 27.2 final (`24B119`), or the
-   table needs a verified row for `iPhone18,3` / `24B5099f` derived from that
-   beta kernelcache.
+   A row for `iPhone18,3` / `24B5099f` (iOS 27.2 beta 3) was derived on
+   2026-12-29 with `tools/terminus/rcfinder` from the two Apple kernelcaches:
+   beta 3 `sha256 762e9947…ceeb826` and 24B119 `sha256 0046b5a3…4ed5ac9`.
+   Only the three globals differ from the 24B119 row; every typed layout field
+   matched. The row is marked unverified. Test with reads before any write.
+   `krw_duo_remotecall_milestone_is_supported()` still rejects every other pair.
 4. **Panic risk.** Duo parks a SpringBoard thread and rotates `threads_ro`.
    A wrong call can panic the phone. Test only on the spare device, and keep
    the existing attempt marker/cooldown rails.
