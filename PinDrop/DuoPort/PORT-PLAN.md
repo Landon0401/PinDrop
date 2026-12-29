@@ -43,11 +43,13 @@ close to upstream so relative includes work:
    (`krw_process_layout`, static target profiles). The library therefore builds
    against its own vendored core. Long term, either the app switches to this
    core or the bridge keeps both.
-3. **Exact build support.** `terminus/sources/krw/offsets_24a94425.h` is for
-   `24A94425`. The dynamic kernelcache resolver may cover other builds, but the
-   Duo layout table is exact-build. iPhone18,3 on iOS 27.2 must be checked, and
-   may need a new layout row. `krw_duo_remotecall_milestone_is_supported()`
-   is the gate.
+3. **Exact build support.** The Duo layout table is exact device and build.
+   It has rows for `iPhone18,3` on `24B119` and many other pairs, but NOT for the
+   iOS 27.2 beta 3 build `24B5099f`. `krw_duo_remotecall_milestone_is_supported()`
+   rejects any pair without a row before it touches the kernel. To use the port
+   on the test iPhone 17, the phone must run iOS 27.2 final (`24B119`), or the
+   table needs a verified row for `iPhone18,3` / `24B5099f` derived from that
+   beta kernelcache.
 4. **Panic risk.** Duo parks a SpringBoard thread and rotates `threads_ro`.
    A wrong call can panic the phone. Test only on the spare device, and keep
    the existing attempt marker/cooldown rails.

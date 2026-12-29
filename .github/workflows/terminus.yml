@@ -8,6 +8,11 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    # checks: write lets a failed Duo compile publish its error lines as a
+    # check run, which can be read without a GitHub login.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
 
@@ -28,8 +33,9 @@ jobs:
       # Compile-only check for the Duo port. The library is not linked into the
       # app yet, so a failure here does not affect the installable .ipa.
       - name: Build Duo engine (compile check)
+        id: duo
         run: |
-          set -euo pipefail
+          set -o pipefail
           cd PinDrop
           xcodebuild build \
             -project PinDrop.xcodeproj \
@@ -37,9 +43,53 @@ jobs:
             -configuration Debug \
             -sdk iphoneos \
             -derivedDataPath dd-duo \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee duo-build.log
+
+      # xcodebuild logs need a GitHub login. Publish the first error lines as a
+      # public check run so the compile errors can be read from the API.
+      - name: Publish Duo build errors
+        if: failure() && steps.duo.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          path = 'PinDrop/duo-build.log'
+          text = open(path, errors='ignore').read() if os.path.exists(path) else ''
+          lines = text.splitlines()
+          errors = [l for l in lines if ' error: ' in l or l.startswith('error:')]
+          if not errors:
+              errors = [l for l in lines if 'error' in l.lower()]
+          body = '\n'.join(errors[:80])
+          if not body:
+              body = 'No error lines. Last 40 lines:\n' + '\n'.join(lines[-40:])
+          payload = json.dumps({
+              'name': 'Duo compile errors',
+              'head_sha': os.environ['SHA'],
+              'status': 'completed',
+              'conclusion': 'failure',
+              'output': {
+                  'title': 'TerminusDuo build errors from the CI log',
+                  'summary': 'Automatic copy of the Duo compile errors.',
+                  'text': body[:60000],
+              },
+          }).encode()
+          req = urllib.request.Request(
+              'https://api.github.com/repos/%s/check-runs' % os.environ['REPO'],
+              data=payload,
+              headers={
+                  'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                  'Accept': 'application/vnd.github+json',
+                  'Content-Type': 'application/json',
+              })
+          print(urllib.request.urlopen(req).status)
+          PY
 
       - name: Build
+        if: steps.duo.outcome == 'success'
         run: |
           set -euo pipefail
           cd PinDrop
