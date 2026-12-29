@@ -2,7 +2,7 @@ name: PinDrop Terminus CI
 
 on:
   push:
-    branches: [feat/terminus-backend]
+    branches: [feat/terminus-backend, feat/duo-port]
   workflow_dispatch:
 
 jobs:
@@ -22,11 +22,27 @@ jobs:
       - name: Make IDevice.xcframework
         run: cd PinDrop && xcodebuild -create-xcframework -library rust/target/aarch64-apple-ios/release/libpindrop_ffi.a -headers rust/include -output IDevice.xcframework
 
+      - name: Generate project
+        run: cd PinDrop && xcodegen generate
+
+      # Compile-only check for the Duo port. The library is not linked into the
+      # app yet, so a failure here does not affect the installable .ipa.
+      - name: Build Duo engine (compile check)
+        run: |
+          set -euo pipefail
+          cd PinDrop
+          xcodebuild build \
+            -project PinDrop.xcodeproj \
+            -target TerminusDuo \
+            -configuration Debug \
+            -sdk iphoneos \
+            -derivedDataPath dd-duo \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: Build
         run: |
           set -euo pipefail
           cd PinDrop
-          xcodegen generate
           xcodebuild build \
             -project PinDrop.xcodeproj \
             -scheme PinDrop \

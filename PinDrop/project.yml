@@ -52,6 +52,34 @@ targets:
         NSBonjourServices: [_remotepairing-pairable-host._tcp]
         NSLocationWhenInUseUsageDescription: Shows where you are on the map.
         NSLocalNetworkUsageDescription: Connects to this iPhone to set its location.
+  # Duo RemoteCall engine port (compile-only for now; not linked into the app).
+  # Source: kolbicz/Cyanide-terminus, GPL-3.0. See DuoPort/PORT-PLAN.md.
+  TerminusDuo:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: DuoPort
+        excludes:
+          - "**/*.md"
+          - "**/*.txt"
+          - "terminus/resources/*.hwx"
+    dependencies:
+      - sdk: IOKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: TerminusDuo
+        CLANG_ENABLE_OBJC_ARC: YES
+        OTHER_LDFLAGS: "-lc++ -lz -lcompression -lsandbox"
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/DuoPort"
+          - "$(SRCROOT)/DuoPort/terminus/sources/krw"
+          - "$(SRCROOT)/DuoPort/terminus/sources/kaslr"
+          - "$(SRCROOT)/DuoPort/terminus/third_party/libgrabkernel2/include"
+          - "$(SRCROOT)/DuoPort/terminus/third_party/partial/include"
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "grab_kernelcache=terminus_grab_kernelcache"
   PinDropWidget:
     type: app-extension
     platform: iOS
