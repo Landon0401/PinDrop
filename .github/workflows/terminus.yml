@@ -42,7 +42,6 @@ jobs:
             -target TerminusDuo \
             -configuration Debug \
             -sdk iphoneos \
-            -derivedDataPath dd-duo \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee duo-build.log
 
       # xcodebuild logs need a GitHub login. Publish the first error lines as a
