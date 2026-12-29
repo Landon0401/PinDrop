@@ -73,6 +73,12 @@ targets:
         HEADER_SEARCH_PATHS:
           - "$(inherited)"
           - "$(SRCROOT)/DuoPort"
+          - "$(SRCROOT)/DuoPort/kexploit"
+          - "$(SRCROOT)/DuoPort/research"
+          - "$(SRCROOT)/DuoPort/kpf"
+          - "$(SRCROOT)/DuoPort/utils"
+          - "$(SRCROOT)/DuoPort/TaskRop"
+          - "$(SRCROOT)/DuoPort/tweaks"
           - "$(SRCROOT)/DuoPort/terminus/sources/krw"
           - "$(SRCROOT)/DuoPort/terminus/sources/kaslr"
           - "$(SRCROOT)/DuoPort/terminus/third_party/libgrabkernel2/include"
