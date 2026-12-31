@@ -1,0 +1,15 @@
+{
+  "id": "com.landon.wa-location-spoofer",
+  "name": "WhatsApp Location Spoofer",
+  "version": "1.0.0",
+  "author": "Landon0401",
+  "section": "Apps",
+  "app": "net.whatsapp.WhatsApp",
+  "description": "Spoof the location WhatsApp reads from CoreLocation. Set the latitude and longitude in the tweak settings, then inject WhatsApp from the Apps tab.",
+  "prefs": [
+    { "key": "enabled", "title": "Spoof location", "kind": "switch", "default": true },
+    { "key": "latitude", "title": "Latitude (-90 to 90)", "kind": "text", "default": "19.0760" },
+    { "key": "longitude", "title": "Longitude (-180 to 180)", "kind": "text", "default": "72.8777" },
+    { "kind": "note", "title": "Copy the coordinates from Google Maps or Apple Maps. Turn the switch off to use the real location. Inject WhatsApp again after a change if the new values do not apply." }
+  ]
+}
