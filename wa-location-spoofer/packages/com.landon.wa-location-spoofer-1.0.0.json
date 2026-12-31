@@ -1,0 +1,34 @@
+{
+ "id": "com.landon.wa-location-spoofer",
+ "name": "WhatsApp Location Spoofer",
+ "version": "1.0.0",
+ "author": "Landon0401",
+ "description": "Spoof the location WhatsApp reads from CoreLocation. Set the latitude and longitude in the tweak settings, then inject WhatsApp from the Apps tab.",
+ "section": "Apps",
+ "app": "net.whatsapp.WhatsApp",
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Spoof location",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "latitude",
+   "title": "Latitude (-90 to 90)",
+   "kind": "text",
+   "default": "19.0760"
+  },
+  {
+   "key": "longitude",
+   "title": "Longitude (-180 to 180)",
+   "kind": "text",
+   "default": "72.8777"
+  },
+  {
+   "kind": "note",
+   "title": "Copy the coordinates from Google Maps or Apple Maps. Turn the switch off to use the real location. Inject WhatsApp again after a change if the new values do not apply."
+  }
+ ],
+ "script": "// WhatsApp Location Spoofer - a jinsb tweak for an app (\"app\" in package.json).\n//\n// It hooks the CLLocation getters so that WhatsApp reads the coordinates set in\n// the tweak settings (jinsb > Tweaks tab). In jinsb, a hook runs only when the\n// app calls the method on its main thread; calls on other threads get the real\n// location.\n\nfunction spoofedCoordinate() {\n  if (!pref(\"enabled\")) return null;\n  const lat = parseFloat(String(pref(\"latitude\") || \"\").trim());\n  const lon = parseFloat(String(pref(\"longitude\") || \"\").trim());\n  if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;\n  return [lat, lon];   // CLLocationCoordinate2D as a flat array: [latitude, longitude]\n}\n\nlet warned = false;\nfunction currentSpoof() {\n  const c = spoofedCoordinate();\n  if (!c && pref(\"enabled\") && !warned) {\n    warned = true;\n    log(\"latitude or longitude is not valid; using the real location\");\n  }\n  return c;\n}\n\n// The coordinate of every CLLocation WhatsApp reads:\n// [latitude, longitude], or the real value when spoofing is off or invalid.\nhook(\"CLLocation\", \"coordinate\", (self, orig) => {\n  const c = currentSpoof();\n  return c ? c : orig();\n});\n\n// A clean, valid reading so that static and live location updates are accepted.\nhook(\"CLLocation\", \"horizontalAccuracy\", (self, orig) => currentSpoof() ? 5.0 : orig());\nhook(\"CLLocation\", \"verticalAccuracy\", (self, orig) => currentSpoof() ? 5.0 : orig());\nhook(\"CLLocation\", \"altitude\", (self, orig) => currentSpoof() ? 10.0 : orig());\n\nlog(\"WhatsApp Location Spoofer loaded\");\n"
+}
