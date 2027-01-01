@@ -1,222 +1,883 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PinDrop — Precision iOS Location Simulation</title>
-  <meta name="description" content="PinDrop is a clean-room, open-source iOS location simulator powered by jkcoxson/idevice. Teleport, drive real road routes, steer with a live joystick, and import GPX tracks." />
+  <title>PinDrop 1.0 — On-Device Virtual GPS for iOS</title>
+  <meta name="description" content="Clean-room MIT-licensed iOS virtual GPS and location simulator built on jkcoxson/idevice v0.1.69. Live teleport, radial joystick, road-snapped routes, and pinless on-device RemotePairing." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #07090f;
-      --card: rgba(255, 255, 255, 0.05);
-      --border: rgba(255, 255, 255, 0.12);
+      --surface: rgba(255, 255, 255, 0.04);
+      --surface-hover: rgba(255, 255, 255, 0.075);
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.18);
       --text: #f3f6fc;
       --muted: #9aa6be;
-      --accent: #3b82f6;
-      --accent2: #06b6d4;
-      --warm: #f97316;
-      --pink: #ec4899;
+      --cyan: #22d3ee;
+      --indigo: #6366f1;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --radius: 22px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 15% 10%, rgba(59, 130, 246, 0.22), transparent 40%),
-                  radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.18), transparent 40%),
-                  var(--bg);
+      font-family: var(--font-sans);
+      background: var(--bg);
       color: var(--text);
       line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      min-height: 100vh;
     }
-    a { color: inherit; text-decoration: none; }
-    .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-    nav {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 22px 0; border-bottom: 1px solid var(--border);
+
+    /* Ambient Mesh Background */
+    .ambient {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.2rem; }
-    .brand-dot {
-      width: 32px; height: 32px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      display: grid; place-items: center; font-size: 1rem;
+    .blob {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(110px);
+      opacity: 0.28;
+      animation: drift 18s ease-in-out infinite alternate;
     }
-    .nav-links { display: flex; gap: 22px; color: var(--muted); font-size: 0.95rem; }
+    .blob-1 { width: 520px; height: 520px; background: var(--cyan); top: -140px; left: -120px; }
+    .blob-2 { width: 600px; height: 600px; background: var(--indigo); top: 20%; right: -180px; animation-delay: -6s; }
+    .blob-3 { width: 480px; height: 480px; background: var(--emerald); bottom: -160px; left: 28%; animation-delay: -12s; opacity: 0.18; }
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(40px, 30px) scale(1.08); }
+    }
+
+    /* Layout Helpers */
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+    .glass {
+      background: var(--surface);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* Navbar */
+    header {
+      position: sticky;
+      top: 16px;
+      z-index: 50;
+      margin: 16px auto 0;
+      max-width: 1160px;
+      padding: 0 24px;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      border-radius: 999px;
+      background: rgba(11, 15, 26, 0.68);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.35);
+    }
+    .pill-v {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+    .nav-links { display: flex; gap: 24px; }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
     .nav-links a:hover { color: var(--text); }
-    .hero { text-align: center; padding: 84px 0 64px; }
-    .pill {
-      display: inline-block; padding: 6px 14px; border-radius: 999px;
-      background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.35);
-      color: #93c5fd; font-size: 0.85rem; font-weight: 600; margin-bottom: 20px;
+    .nav-actions { display: flex; gap: 10px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      color: #05080f;
+      box-shadow: 0 8px 28px rgba(34, 211, 238, 0.25);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 12px 34px rgba(34, 211, 238, 0.38); }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-glass:hover { background: rgba(255, 255, 255, 0.11); border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn-sm { padding: 7px 14px; font-size: 0.82rem; }
+
+    /* Hero */
+    .hero {
+      padding: 84px 0 68px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.08);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      margin-bottom: 22px;
+    }
+    .badge-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 50% { opacity: 0.45; } }
     h1 {
-      font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 800; letter-spacing: -0.03em;
-      line-height: 1.1; margin-bottom: 18px;
+      font-size: clamp(2.5rem, 5vw, 4rem);
+      line-height: 1.07;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+      margin-bottom: 20px;
     }
     .grad {
-      background: linear-gradient(135deg, #60a5fa, #22d3ee);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background: linear-gradient(135deg, #fff 15%, var(--cyan) 55%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
-    .hero p { max-width: 640px; margin: 0 auto 32px; color: var(--muted); font-size: 1.12rem; }
-    .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
-    .btn {
-      padding: 14px 26px; border-radius: 999px; font-weight: 600; font-size: 1rem;
-      transition: transform 0.15s ease, opacity 0.15s ease; display: inline-flex; align-items: center; gap: 8px;
+    .hero p {
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 520px;
+      margin-bottom: 30px;
     }
-    .btn:hover { transform: translateY(-2px); opacity: 0.95; }
-    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
-    .btn-secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
-    .btn-discord { background: #5865F2; color: #fff; }
-    section { padding: 56px 0; }
-    .section-title { font-size: 1.9rem; font-weight: 700; margin-bottom: 10px; text-align: center; }
-    .section-sub { color: var(--muted); text-align: center; max-width: 600px; margin: 0 auto 36px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Interactive Phone Mockup */
+    .phone-wrap { display: flex; justify-content: center; }
+    .phone {
+      width: 100%;
+      max-width: 340px;
+      height: 540px;
+      border-radius: 40px;
+      padding: 12px;
+      background: rgba(16, 22, 36, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .map-screen {
+      flex: 1;
+      border-radius: 30px;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(34, 211, 238, 0.12), transparent 60%),
+        linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        #0b1120;
+      background-size: 100% 100%, 34px 34px, 34px 34px, 100% 100%;
+      user-select: none;
+      touch-action: none;
+    }
+    .hud-top {
+      position: absolute;
+      top: 14px; left: 14px; right: 14px;
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: rgba(7, 11, 20, 0.65);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+    }
+    .coords { font-family: var(--font-mono); color: var(--cyan); font-weight: 600; }
+    .status-chip {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .pin {
+      position: absolute;
+      width: 18px; height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .pin::before {
+      content: '';
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      background: rgba(34, 211, 238, 0.25);
+      animation: ripple 2s infinite;
+    }
+    .pin::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 3px solid #fff;
+      box-shadow: 0 0 18px var(--cyan);
+    }
+    @keyframes ripple {
+      0% { transform: scale(0.5); opacity: 0.9; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    .presets {
+      position: absolute;
+      bottom: 132px; left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.7);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .preset-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .preset-btn.active { background: var(--cyan); color: #061018; }
+    .joystick-base {
+      position: absolute;
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      width: 96px; height: 96px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(16px);
+      display: grid;
+      place-items: center;
+      cursor: grab;
+    }
+    .joystick-base:active { cursor: grabbing; }
+    .joystick-knob {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      box-shadow: 0 6px 20px rgba(34, 211, 238, 0.45);
+      pointer-events: none;
+      transition: transform 0.06s linear;
+    }
+    .drag-hint {
+      position: absolute;
+      bottom: 6px; width: 100%;
+      text-align: center;
+      font-size: 0.62rem;
+      color: rgba(255, 255, 255, 0.45);
+      font-family: var(--font-mono);
+      pointer-events: none;
+    }
+
+    /* Sections */
+    section { padding: 72px 0; }
+    .sec-head { text-align: center; max-width: 640px; margin: 0 auto 44px; }
+    .sec-head h2 { font-size: clamp(1.8rem, 3.4vw, 2.5rem); letter-spacing: -0.03em; margin-bottom: 12px; }
+    .sec-head p { color: var(--muted); }
+
+    /* Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
-      padding: 24px; backdrop-filter: blur(12px);
+      padding: 26px;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
     }
-    .card h3 { font-size: 1.15rem; margin-bottom: 8px; }
-    .card p { color: var(--muted); font-size: 0.95rem; }
-    .badge-free {
-      display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-      padding: 3px 8px; border-radius: 6px; background: rgba(34, 197, 94, 0.15); color: #4ade80; margin-bottom: 10px;
+    .card:hover { transform: translateY(-3px); border-color: var(--border-strong); background: var(--surface-hover); }
+    .card-wide { grid-column: span 2; }
+    .icon-box {
+      width: 42px; height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      color: var(--cyan);
     }
-    .badge-pro {
-      display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-      padding: 3px 8px; border-radius: 6px; background: rgba(249, 115, 22, 0.18); color: #fb923c; margin-bottom: 10px;
+    .card h3 { font-size: 1.1rem; margin-bottom: 8px; letter-spacing: -0.015em; }
+    .card p { font-size: 0.92rem; color: var(--muted); }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.8em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #dbeafe;
     }
-    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+
+    /* Architecture Strip */
+    .arch-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      padding: 28px;
+    }
+    .arch-node {
+      padding: 18px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+    }
+    .arch-node .step {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+    .arch-node strong { display: block; font-size: 0.95rem; margin-bottom: 4px; }
+    .arch-node span { font-size: 0.8rem; color: var(--muted); font-family: var(--font-mono); }
+
+    /* Setup Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .step-card { padding: 24px; }
     .step-num {
-      width: 32px; height: 32px; border-radius: 50%; background: var(--accent);
-      display: grid; place-items: center; font-weight: 700; margin-bottom: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--emerald);
+      font-weight: 600;
+      margin-bottom: 10px;
     }
-    .support-box {
-      background: linear-gradient(135deg, rgba(249, 115, 22, 0.12), rgba(236, 72, 153, 0.12));
-      border: 1px solid rgba(249, 115, 22, 0.35); border-radius: 24px; padding: 32px;
+    .step-card h3 { font-size: 1rem; margin-bottom: 6px; }
+    .step-card p { font-size: 0.88rem; color: var(--muted); }
+
+    /* Supporter Grid */
+    .supporter-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
     }
-    .mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: rgba(0, 0, 0, 0.35); padding: 10px 14px; border-radius: 10px;
-      border: 1px solid var(--border); word-break: break-all; font-size: 0.9rem; margin-top: 8px;
+    .pay-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      margin-top: 12px;
     }
+    .pay-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .pay-val { font-family: var(--font-mono); font-size: 0.82rem; color: var(--text); word-break: break-all; }
+    .verify-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .input:focus { border-color: var(--cyan); }
+    .verify-result {
+      font-size: 0.85rem;
+      font-family: var(--font-mono);
+      padding: 10px 12px;
+      border-radius: 10px;
+      display: none;
+    }
+    .verify-result.ok { display: block; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: var(--emerald); }
+    .verify-result.err { display: block; background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.35); color: #fda4af; }
+
+    /* Footer */
     footer {
-      border-top: 1px solid var(--border); padding: 32px 0; text-align: center;
-      color: var(--muted); font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      margin-top: 40px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .foot-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .foot-links { display: flex; gap: 20px; }
+    .foot-links a { color: var(--muted); text-decoration: none; }
+    .foot-links a:hover { color: var(--text); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding-top: 56px; text-align: center; }
+      .hero p { margin-inline: auto; }
+      .hero-cta, .hero-meta { justify-content: center; }
+      .bento { grid-template-columns: 1fr; }
+      .card-wide { grid-column: span 1; }
+      .arch-strip, .steps, .supporter-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <nav>
-      <div class="brand"><div class="brand-dot">📍</div> PinDrop</div>
+  <div class="ambient">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <header>
+    <nav class="nav">
+      <a href="#" class="brand">
+        <span class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#05080f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+        </span>
+        PinDrop <span class="pill-v">v1.0</span>
+      </a>
       <div class="nav-links">
         <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
         <a href="#setup">Setup</a>
         <a href="#support">Supporter</a>
-        <a href="https://discord.gg/jzpH9fndY" target="_blank">Discord</a>
-        <a href="https://github.com/Landon0401/PinDrop" target="_blank">GitHub</a>
+      </div>
+      <div class="nav-actions">
+        <a class="btn btn-glass btn-sm" href="https://discord.gg/jzpH9fndY" target="_blank" rel="noopener">Discord</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/Landon0401/PinDrop" target="_blank" rel="noopener">GitHub</a>
       </div>
     </nav>
+  </header>
 
-    <header class="hero">
-      <div class="pill">iOS 17.4+ • MIT Licensed • Powered by jkcoxson/idevice</div>
-      <h1>Precision iOS Location<br><span class="grad">Right From Your iPhone</span></h1>
-      <p>Teleport anywhere, drive smooth road-snapped routes, steer live with a radial joystick, and import GPX tracks—with no PC required once paired.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Landon0401/PinDrop/releases/latest">Download Latest IPA</a>
-        <a class="btn btn-discord" href="https://discord.gg/jzpH9fndY" target="_blank">Join Discord</a>
-        <a class="btn btn-secondary" href="https://github.com/Landon0401/PinDrop" target="_blank">View Source</a>
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div>
+        <div class="badge"><span class="badge-dot"></span> Open Source · MIT License · Clean-Room idevice v0.1.69</div>
+        <h1><span class="grad">On-Device Virtual GPS.<br />Zero Computers Required.</span></h1>
+        <p>PinDrop 1.0 brings live teleportation, a glassmorphic radial joystick, road-snapped routes, and pinless on-device RemotePairing directly to iOS — built clean-room on upstream Rust <code>idevice</code>.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/Landon0401/PinDrop" target="_blank" rel="noopener">View on GitHub</a>
+          <a class="btn btn-glass" href="https://discord.gg/jzpH9fndY" target="_blank" rel="noopener">Join Discord Community</a>
+        </div>
+        <div class="hero-meta">
+          <span>aarch64-apple-ios</span>
+          <span>•</span>
+          <span>LocalDevVPN + Built-in Tunnel</span>
+          <span>•</span>
+          <span>GPX 1.1</span>
+        </div>
       </div>
-    </header>
 
+      <!-- Interactive Mini-Map & Joystick -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="map-screen" id="mapScreen">
+            <div class="hud-top">
+              <div>
+                <div style="font-size:0.65rem;color:var(--muted);">SIMULATED POSITION</div>
+                <div class="coords" id="coords">19.0760° N, 72.8777° E</div>
+              </div>
+              <span class="status-chip" id="speedChip">WALK · 1.4 m/s</span>
+            </div>
+            <div class="pin" id="mapPin" style="left:50%; top:46%;"></div>
+
+            <div class="presets">
+              <button class="preset-btn active" data-speed="1.4" data-label="WALK · 1.4 m/s">Walk</button>
+              <button class="preset-btn" data-speed="4.2" data-label="BIKE · 4.2 m/s">Bike</button>
+              <button class="preset-btn" data-speed="11" data-label="CITY · 40 km/h">City</button>
+              <button class="preset-btn" data-speed="25" data-label="HWY · 90 km/h">Hwy</button>
+            </div>
+
+            <div class="joystick-base" id="joyBase">
+              <div class="joystick-knob" id="joyKnob"></div>
+            </div>
+            <div class="drag-hint">DRAG JOYSTICK TO ROAM</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento -->
     <section id="features">
-      <h2 class="section-title">Free Core, Optional Supporter Perks</h2>
-      <p class="section-sub">Everything needed to pair, connect, and simulate your location is free forever.</p>
-      <div class="grid">
-        <div class="card">
-          <div class="badge-free">Free</div>
-          <h3>Instant Teleport &amp; Search</h3>
-          <p>Tap anywhere on the map, search places, or paste coordinates and Google/Apple Maps links directly from your clipboard.</p>
+      <div class="sec-head">
+        <h2>Everything you need in one frosted HUD</h2>
+        <p>Engineered from scratch for reliability on both free sideload certificates and paid Apple Developer accounts.</p>
+      </div>
+      <div class="bento">
+        <div class="glass card card-wide">
+          <div class="icon-box">⚡</div>
+          <h3>On-Device Pinless RemotePairing</h3>
+          <p>Uses <code>pairable_host_prepare</code> (default <code>Mac17,7</code> model), <code>Network.framework</code> <code>NWListener</code>, parsed XML plist <code>NWTXTRecord</code>, and <code>AudioKeepAlive</code> so iOS never suspends the pairing listener while you switch to Settings.</p>
         </div>
-        <div class="card">
-          <div class="badge-free">Free</div>
-          <h3>Free &amp; Paid Cert Friendly</h3>
-          <p>Works out-of-the-box with LocalDevVPN on free SideStore/AltStore certs, or use the built-in TunnelProv VPN on paid certs.</p>
+        <div class="glass card">
+          <div class="icon-box">🕹️</div>
+          <h3>Live Teleport &amp; Joystick</h3>
+          <p>Instant <code>moveTo</code> teleportation, draggable radial joystick, free-roam movement, and real-time session telemetry right over the map.</p>
         </div>
-        <div class="card">
-          <div class="badge-free">Free</div>
-          <h3>On-Device Pairing &amp; Shield</h3>
-          <p>Pair on-device or import your RPPairing file, plus export the optional Location Shield (.mobileconfig) DNS profile.</p>
+        <div class="glass card">
+          <div class="icon-box">🛣️</div>
+          <h3>Smart Route Engine</h3>
+          <p><code>MKDirections</code> road snapping, <code>Walk</code> / <code>Bike</code> / <code>City</code> / <code>Highway</code> presets, stop-and-go traffic, dwell time, Loop &amp; Back-and-forth modes, plus natural GPS drift.</p>
         </div>
-        <div class="card">
-          <div class="badge-pro">Supporter</div>
-          <h3>Live Virtual Joystick</h3>
-          <p>360° draggable radial joystick with live heading updates and on-the-fly speed controls.</p>
+        <div class="glass card">
+          <div class="icon-box">🗺️</div>
+          <h3>GPX 1.1 &amp; Maps Links</h3>
+          <p>Import and export standard GPX 1.1 routes or paste Apple/Google Maps links to jump straight to any coordinate.</p>
         </div>
-        <div class="card">
-          <div class="badge-pro">Supporter</div>
-          <h3>GPX Import &amp; Export</h3>
-          <p>Load real .gpx tracks, export your custom routes, and save unlimited favorite locations.</p>
+        <div class="glass card">
+          <div class="icon-box">🛡️</div>
+          <h3>Location Shield Profile</h3>
+          <p>Generates <code>PinDrop-Location-Shield.mobileconfig</code> using <code>com.apple.dnsSettings.managed</code> for <code>gs-loc.apple.com</code> and <code>gs-loc-cn.apple.com</code>.</p>
         </div>
-        <div class="card">
-          <div class="badge-pro">Supporter</div>
-          <h3>Realistic Driving &amp; Themes</h3>
-          <p>Stop-and-go traffic, loop &amp; back-and-forth routes, natural GPS drift, and extra accent color themes.</p>
+        <div class="glass card card-wide">
+          <div class="icon-box">🔐</div>
+          <h3>Dual VPN Architecture</h3>
+          <p>Defaults to <strong>Use External VPN (LocalDevVPN)</strong> so free Apple ID sideload certs work out of the box, while paid developer certs can switch on the optional built-in loopback <code>NEPacketTunnelProvider</code> (<code>10.7.0.2/30</code> ↔ <code>10.7.0.1/32</code>, MTU <code>1500</code>).</p>
         </div>
       </div>
     </section>
 
+    <!-- Architecture -->
+    <section id="architecture">
+      <div class="sec-head">
+        <h2>Clean-Room MIT Stack</h2>
+        <p>Zero SideInstaller code. Zero forks. Built directly on upstream <code>jkcoxson/idevice</code> (<code>v0.1.69</code>, MIT License).</p>
+      </div>
+      <div class="glass arch-strip">
+        <div class="arch-node">
+          <div class="step">01 · RUST FFI</div>
+          <strong>Core Static Lib</strong>
+          <span>libpindrop_core_ffi.a</span>
+        </div>
+        <div class="arch-node">
+          <div class="step">02 · PROTOCOL</div>
+          <strong>idevice v0.1.69</strong>
+          <span>RPPairing + RSD</span>
+        </div>
+        <div class="arch-node">
+          <div class="step">03 · SWIFT ENGINE</div>
+          <strong>LocationSimulator</strong>
+          <span>Serial Queue + Telemetry</span>
+        </div>
+        <div class="arch-node">
+          <div class="step">04 · UI LAYER</div>
+          <strong>Glassmorphic HUD</strong>
+          <span>Map, Library, Connect</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Setup -->
     <section id="setup">
-      <h2 class="section-title">Quick Setup</h2>
-      <p class="section-sub">Get up and running in under a minute.</p>
+      <div class="sec-head">
+        <h2>Up and running in minutes</h2>
+        <p>Four simple steps from sideload to live simulation.</p>
+      </div>
       <div class="steps">
-        <div class="card">
-          <div class="step-num">1</div>
-          <h3>Developer Mode</h3>
-          <p>Enable Developer Mode in <strong>Settings › Privacy &amp; Security › Developer Mode</strong>.</p>
+        <div class="glass step-card">
+          <div class="step-num">STEP 01</div>
+          <h3>Sideload PinDrop</h3>
+          <p>Install PinDrop 1.0 onto your iPhone via your preferred sideloading tool.</p>
         </div>
-        <div class="card">
-          <div class="step-num">2</div>
-          <h3>Install IPA</h3>
-          <p>Sideload <code>PinDrop.ipa</code> with SideStore, AltStore, or your preferred signer.</p>
+        <div class="glass step-card">
+          <div class="step-num">STEP 02</div>
+          <h3>Enable Loopback VPN</h3>
+          <p>Keep LocalDevVPN enabled for free certs, or toggle the built-in tunnel on paid certs.</p>
         </div>
-        <div class="card">
-          <div class="step-num">3</div>
-          <h3>LocalDevVPN</h3>
-          <p>Install <strong>LocalDevVPN</strong> from the App Store and turn it on (for free Apple certs).</p>
+        <div class="glass step-card">
+          <div class="step-num">STEP 03</div>
+          <h3>On-Device Pairing</h3>
+          <p>Follow the 4-step animated onboarding to complete pinless RemotePairing in Settings.</p>
         </div>
-        <div class="card">
-          <div class="step-num">4</div>
-          <h3>Pair &amp; Go</h3>
-          <p>Import your RPPairing file or pair on-device in the Connect tab, then drop a pin on the Map.</p>
+        <div class="glass step-card">
+          <div class="step-num">STEP 04</div>
+          <h3>Teleport or Roam</h3>
+          <p>Drop a pin, snap a route, import a GPX file, or glide around with the radial joystick.</p>
         </div>
       </div>
     </section>
 
+    <!-- Supporter -->
     <section id="support">
-      <div class="support-box">
-        <h2 class="section-title" style="text-align:left; margin-bottom:8px;">Support PinDrop</h2>
-        <p style="color:var(--muted); margin-bottom:20px;">Donations fund ongoing iOS compatibility updates and unlock all Supporter perks.</p>
-        <div class="grid">
-          <div class="card">
-            <h3>UPI (India)</h3>
-            <p>Suggested: ₹199</p>
-            <div class="mono">9892587837@fam</div>
+      <div class="sec-head">
+        <h2>Support PinDrop</h2>
+        <p>PinDrop is free and MIT-licensed. Supporters help keep development and builds moving.</p>
+      </div>
+      <div class="supporter-grid">
+        <div class="glass card">
+          <h3>Donate &amp; Claim Your Key</h3>
+          <p>Send any amount via UPI or USDC on Base, then share your payment proof on Discord to receive your <code>PD-XXXX-XXXX-XXXX</code> supporter key.</p>
+          <div class="pay-row">
+            <div>
+              <div class="pay-label">UPI (India)</div>
+              <div class="pay-val" id="upiVal">9892587837@fam</div>
+            </div>
+            <button class="btn btn-glass btn-sm copy-btn" data-copy="9892587837@fam">Copy</button>
           </div>
-          <div class="card">
-            <h3>USDC (Base Network)</h3>
-            <p>Send only on Base</p>
-            <div class="mono">0xF00B1564D88AA0cdcBcf7CAfFdf57f2ff260Fbe3</div>
+          <div class="pay-row">
+            <div>
+              <div class="pay-label">USDC (Base Network)</div>
+              <div class="pay-val" id="usdcVal">0xF00B1564D88AA0cdcBcf7CAfFdf57f2ff260Fbe3</div>
+            </div>
+            <button class="btn btn-glass btn-sm copy-btn" data-copy="0xF00B1564D88AA0cdcBcf7CAfFdf57f2ff260Fbe3">Copy</button>
+          </div>
+          <div style="margin-top:18px;">
+            <a class="btn btn-primary" href="https://discord.gg/jzpH9fndY" target="_blank" rel="noopener">Send Proof on Discord</a>
           </div>
         </div>
-        <p style="color:var(--muted); margin-top:18px; font-size:0.95rem;">
-          After donating, send your payment proof (UPI screenshot / UTR or Base tx hash) to my personal Discord from the server to receive your Supporter Key:
-          <a href="https://discord.gg/jzpH9fndY" target="_blank" style="color:#93c5fd; text-decoration:underline;">https://discord.gg/jzpH9fndY</a>
-        </p>
+
+        <div class="glass card">
+          <h3>Verify Supporter Key</h3>
+          <p>Check your key live against the Cloudflare Worker (<code>pindrop-supporter-verify</code>).</p>
+          <form class="verify-form" id="verifyForm">
+            <input class="input" id="keyInput" type="text" placeholder="PD-XXXX-XXXX-XXXX" autocomplete="off" required />
+            <button class="btn btn-primary" type="submit" id="verifyBtn">Verify Key</button>
+            <div class="verify-result" id="verifyResult"></div>
+          </form>
+        </div>
       </div>
     </section>
+  </main>
 
-    <footer>
-      <p>PinDrop • MIT License • Powered by <a href="https://github.com/jkcoxson/idevice" target="_blank" style="text-decoration:underline;">jkcoxson/idevice</a> • <a href="https://discord.gg/jzpH9fndY" target="_blank" style="text-decoration:underline;">Discord</a></p>
-    </footer>
-  </div>
+  <footer>
+    <div class="container foot-inner">
+      <div><strong>PinDrop 1.0</strong> · Clean-room MIT License · Built on <code>jkcoxson/idevice</code></div>
+      <div class="foot-links">
+        <a href="https://github.com/Landon0401/PinDrop" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://discord.gg/jzpH9fndY" target="_blank" rel="noopener">Discord</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script>
+    // Toast helper
+    const toastEl = document.getElementById('toast');
+    let toastTimer;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // One-click copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          showToast('Copied: ' + btn.dataset.copy);
+        } catch {
+          showToast('Copy failed — please copy manually');
+        }
+      });
+    });
+
+    // Interactive Mini-Map & Radial Joystick
+    const pin = document.getElementById('mapPin');
+    const coordsEl = document.getElementById('coords');
+    const speedChip = document.getElementById('speedChip');
+    const joyBase = document.getElementById('joyBase');
+    const joyKnob = document.getElementById('joyKnob');
+
+    let lat = 19.0760, lng = 72.8777;
+    let px = 50, py = 46;
+    let vx = 0, vy = 0;
+    let speed = 1.4;
+    let dragging = false;
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        speed = parseFloat(btn.dataset.speed);
+        speedChip.textContent = btn.dataset.label;
+      });
+    });
+
+    function updateJoy(clientX, clientY) {
+      const r = joyBase.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const max = r.width / 2 - 18;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > max) {
+        dx = (dx / dist) * max;
+        dy = (dy / dist) * max;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      vx = dx / max;
+      vy = dy / max;
+    }
+
+    function resetJoy() {
+      dragging = false;
+      vx = 0; vy = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    }
+
+    joyBase.addEventListener('pointerdown', e => {
+      dragging = true;
+      joyBase.setPointerCapture(e.pointerId);
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyBase.addEventListener('pointermove', e => { if (dragging) updateJoy(e.clientX, e.clientY); });
+    joyBase.addEventListener('pointerup', resetJoy);
+    joyBase.addEventListener('pointercancel', resetJoy);
+
+    function tick() {
+      if (Math.abs(vx) > 0.02 || Math.abs(vy) > 0.02) {
+        const factor = 0.25 + speed * 0.04;
+        px = Math.max(8, Math.min(92, px + vx * factor));
+        py = Math.max(18, Math.min(70, py + vy * factor));
+        lat -= vy * speed * 0.000018;
+        lng += vx * speed * 0.000018;
+        pin.style.left = px + '%';
+        pin.style.top = py + '%';
+        coordsEl.textContent = `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // Live Cloudflare Worker Key Verifier
+    const verifyForm = document.getElementById('verifyForm');
+    const keyInput = document.getElementById('keyInput');
+    const verifyBtn = document.getElementById('verifyBtn');
+    const verifyResult = document.getElementById('verifyResult');
+
+    verifyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = keyInput.value.trim();
+      if (!key) return;
+
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = 'Checking...';
+      verifyResult.className = 'verify-result';
+      verifyResult.textContent = '';
+
+      try {
+        const url = `https://pindrop-supporter-verify.kenlandon8-600.workers.dev/verify?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, { method: 'GET' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && (data.active === true || data.valid === true)) {
+          verifyResult.className = 'verify-result ok';
+          verifyResult.textContent = `✓ Active supporter key${data.note ? ' (' + data.note + ')' : ''}`;
+        } else {
+          verifyResult.className = 'verify-result err';
+          verifyResult.textContent = `✕ ${data.error || 'Key not found or inactive'}`;
+        }
+      } catch (err) {
+        verifyResult.className = 'verify-result err';
+        verifyResult.textContent = '✕ Could not reach verifier (check CORS or network)';
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = 'Verify Key';
+      }
+    });
+  </script>
 </body>
 </html>
