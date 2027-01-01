@@ -1,20 +1,23 @@
 import Darwin
 import Foundation
 import IDevice
+import Network
 import UIKit
 import UserNotifications
 
 /// Clean-room on-device RemotePairing host using upstream jkcoxson/idevice (MIT).
-/// Uses `pairable_host_prepare` + native iOS `NetService` Bonjour advertisement +
-/// POSIX TCP `accept()` + `pairable_host_accept_fd` so iOS sandbox mDNS works reliably.
+/// Uses `pairable_host_prepare` + `Network.framework` `NWListener` (which properly
+/// triggers iOS Local Network permission & Bonjour advertisement) + `socketpair`
+/// bridged to `pairable_host_accept_fd`.
 @MainActor
-final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
+final class OnDevicePairing: NSObject, ObservableObject {
     @Published var running = false
     @Published var status = ""
     @Published var pinCode: String?
 
-    private var netService: NetService?
-    private var listenFD: Int32 = -1
+    private var listener: NWListener?
+    private var activeConnection: NWConnection?
+    private var hostHandle: OpaquePointer?
     private var cancelled = false
     private let worker = DispatchQueue(label: "com.pindrop.pairing")
 
@@ -31,7 +34,7 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
         let model = "iPhone"
         let outputPath = LocationSimulator.pairingURL.path
 
-        var hostHandle: OpaquePointer?
+        var handle: OpaquePointer?
         var serviceIDPtr: UnsafeMutablePointer<CChar>?
         var txtPtr: UnsafeMutablePointer<UInt8>?
         var txtLen: UInt = 0
@@ -42,7 +45,7 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
                     namePtr,
                     modelPtr,
                     false,
-                    &hostHandle,
+                    &handle,
                     &serviceIDPtr,
                     &txtPtr,
                     &txtLen,
@@ -59,11 +62,12 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
             return
         }
 
-        guard let hostHandle, let serviceIDPtr else {
+        guard let handle, let serviceIDPtr else {
             running = false
             status = "Pairing failed: could not initialize host."
             return
         }
+        self.hostHandle = handle
 
         let serviceID = String(cString: serviceIDPtr)
         idevice_string_free(serviceIDPtr)
@@ -74,86 +78,125 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
             idevice_data_free(txtPtr, txtLen)
         }
 
-        // Open IPv4/IPv6 dual-stack or IPv4 TCP listening socket on an ephemeral port
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            pairable_host_free(hostHandle)
+        do {
+            let nwListener = try NWListener(using: .tcp)
+            nwListener.service = NWListener.Service(
+                name: serviceID,
+                type: "_remotepairing-pairable-host._tcp",
+                txtRecord: txtData
+            )
+
+            nwListener.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor in
+                    guard let self, self.running else { return }
+                    switch state {
+                    case .ready:
+                        if self.pinCode == nil {
+                            self.status = "Bonjour service live. Waiting for iOS pairing…"
+                        }
+                    case .failed(let error):
+                        self.cleanup()
+                        self.running = false
+                        if !self.cancelled {
+                            self.status = "Listener failed: \(error.localizedDescription)"
+                        }
+                    case .cancelled:
+                        break
+                    default:
+                        break
+                    }
+                }
+            }
+
+            nwListener.newConnectionHandler = { [weak self] conn in
+                Task { @MainActor in
+                    guard let self, self.running, self.activeConnection == nil else {
+                        conn.cancel()
+                        return
+                    }
+                    self.activeConnection = conn
+                    self.status = "Device connected. Starting handshake…"
+                    self.handleConnection(conn, outputPath: outputPath, onSuccess: onSuccess)
+                }
+            }
+
+            self.listener = nwListener
+            nwListener.start(queue: worker)
+        } catch {
+            pairable_host_free(handle)
+            self.hostHandle = nil
             running = false
-            status = "Pairing failed: could not open socket."
+            status = "Pairing failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func handleConnection(_ conn: NWConnection, outputPath: String, onSuccess: @escaping () -> Void) {
+        guard let handle = hostHandle else {
+            conn.cancel()
             return
         }
 
-        var yes: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0
-        addr.sin_addr.s_addr = INADDR_ANY.bigEndian
-
-        let bindRes = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bindRes == 0, listen(fd, 4) == 0 else {
-            close(fd)
-            pairable_host_free(hostHandle)
+        var sv: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sv) == 0 else {
+            conn.cancel()
+            cleanup()
             running = false
-            status = "Pairing failed: could not bind listening socket."
+            status = "Pairing failed: could not open socketpair."
             return
         }
+        let bridgeFD = sv[0]
+        let ideviceFD = sv[1]
 
-        var boundAddr = sockaddr_in()
-        var boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &boundAddr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                getsockname(fd, sa, &boundLen)
+        conn.start(queue: worker)
+
+        // Pump NWConnection -> bridgeFD
+        func pumpFromNetwork() {
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
+                if let data, !data.isEmpty {
+                    data.withUnsafeBytes { raw in
+                        if let base = raw.baseAddress {
+                            var sent = 0
+                            while sent < data.count {
+                                let n = Darwin.write(bridgeFD, base.advanced(by: sent), data.count - sent)
+                                if n <= 0 { break }
+                                sent += n
+                            }
+                        }
+                    }
+                }
+                if isComplete || error != nil {
+                    Darwin.shutdown(bridgeFD, SHUT_WR)
+                } else {
+                    pumpFromNetwork()
+                }
             }
         }
-        let port = Int32(UInt16(bigEndian: boundAddr.sin_port))
-        self.listenFD = fd
 
-        // Advertise via iOS native NetService Bonjour
-        let service = NetService(domain: "local.", type: "_remotepairing-pairable-host._tcp.", name: serviceID, port: port)
-        service.delegate = self
-        if let txtData {
-            service.setTXTRecord(txtData)
+        // Pump bridgeFD -> NWConnection
+        let readSource = DispatchSource.makeReadSource(fileDescriptor: bridgeFD, queue: worker)
+        readSource.setEventHandler {
+            var buf = [UInt8](repeating: 0, count: 65536)
+            let n = Darwin.read(bridgeFD, &buf, buf.count)
+            if n > 0 {
+                let outData = Data(buf.prefix(n))
+                conn.send(content: outData, completion: .contentProcessed { _ in })
+            } else {
+                readSource.cancel()
+            }
         }
-        service.publish()
-        self.netService = service
-        self.status = "Waiting for iOS pairing… Keep PinDrop open or check Settings."
+        readSource.setCancelHandler {
+            Darwin.close(bridgeFD)
+        }
+        readSource.resume()
+        pumpFromNetwork()
 
         let ctx = Unmanaged.passRetained(self).toOpaque()
 
-        worker.async {
-            var clientAddr = sockaddr_storage()
-            var clientLen = socklen_t(MemoryLayout<sockaddr_storage>.size)
-            let clientFD = withUnsafeMutablePointer(to: &clientAddr) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    accept(fd, sa, &clientLen)
-                }
-            }
-
-            if clientFD < 0 {
-                pairable_host_free(hostHandle)
-                Task { @MainActor in
-                    let owner = Unmanaged<OnDevicePairing>.fromOpaque(ctx).takeRetainedValue()
-                    owner.cleanupSocketAndService()
-                    owner.running = false
-                    owner.pinCode = nil
-                    if !owner.cancelled {
-                        owner.status = "Pairing failed: listener closed."
-                    }
-                }
-                return
-            }
-
+        DispatchQueue.global(qos: .userInitiated).async {
             var pairingFile: OpaquePointer?
             let err = pairable_host_accept_fd(
-                hostHandle,
-                clientFD,
+                handle,
+                ideviceFD,
                 { pinPtr, rawCtx in
                     guard let pinPtr, let rawCtx else { return }
                     let pin = String(cString: pinPtr)
@@ -169,8 +212,9 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
                 &pairingFile
             )
 
-            close(clientFD)
-            pairable_host_free(hostHandle)
+            Darwin.close(ideviceFD)
+            readSource.cancel()
+            conn.cancel()
 
             let result: Result<Void, Error>
             if let err {
@@ -195,7 +239,7 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
 
             Task { @MainActor in
                 let owner = Unmanaged<OnDevicePairing>.fromOpaque(ctx).takeRetainedValue()
-                owner.cleanupSocketAndService()
+                owner.cleanup()
                 owner.running = false
                 owner.pinCode = nil
                 switch result {
@@ -213,32 +257,20 @@ final class OnDevicePairing: NSObject, ObservableObject, NetServiceDelegate {
 
     func cancel() {
         cancelled = true
-        cleanupSocketAndService()
+        cleanup()
         running = false
         pinCode = nil
         status = "Pairing cancelled."
     }
 
-    private func cleanupSocketAndService() {
-        netService?.stop()
-        netService = nil
-        if listenFD >= 0 {
-            close(listenFD)
-            listenFD = -1
-        }
-    }
-
-    nonisolated func netServiceDidPublish(_ sender: NetService) {
-        Task { @MainActor in
-            if self.running && self.pinCode == nil {
-                self.status = "Bonjour service live. Waiting for iOS pairing…"
-            }
-        }
-    }
-
-    nonisolated func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
-        Task { @MainActor in
-            self.status = "Bonjour publish failed: \(errorDict)"
+    private func cleanup() {
+        listener?.cancel()
+        listener = nil
+        activeConnection?.cancel()
+        activeConnection = nil
+        if let hostHandle {
+            pairable_host_free(hostHandle)
+            self.hostHandle = nil
         }
     }
 
