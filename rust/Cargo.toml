@@ -1,0 +1,26 @@
+[package]
+name = "pindrop_core_ffi"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+idevice-ffi = { git = "https://github.com/jkcoxson/idevice.git", branch = "master", default-features = false, features = [
+  "aws-lc",
+  "remote_pairing",
+  "tunnel_tcp_stack",
+  "rsd",
+  "dvt",
+  "location_simulation",
+  "xpc",
+  "tcp",
+  "core_device_proxy",
+  "pair",
+  "heartbeat",
+] }
+
+[profile.release]
+lto = "thin"

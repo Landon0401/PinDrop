@@ -1,0 +1,13 @@
+# Build outputs & local state
+dd/
+Payload/
+*.ipa
+*.xcframework/
+*.xcodeproj/
+rust/target/
+rust/Cargo.lock
+rust/include/idevice.h
+rust/include/module.modulemap
+.DS_Store
+xcuserdata/
+*.xcuserstate

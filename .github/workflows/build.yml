@@ -1,0 +1,45 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust iOS target and XcodeGen
+        run: |
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+
+      - name: Build upstream idevice FFI static library
+        run: |
+          cd rust
+          IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo build --release --target aarch64-apple-ios
+
+      - name: Prepare IDevice.xcframework
+        run: |
+          HDR=$(find "$HOME/.cargo/git/checkouts" -name "idevice.h" | head -n 1)
+          mkdir -p rust/include
+          cp "$HDR" rust/include/idevice.h
+          printf 'module IDevice {\n    header "idevice.h"\n    export *\n}\n' > rust/include/module.modulemap
+          xcodebuild -create-xcframework \
+            -library rust/target/aarch64-apple-ios/release/libpindrop_core_ffi.a \
+            -headers rust/include \
+            -output IDevice.xcframework
+
+      - name: Generate Xcode project and build IPA
+        run: |
+          xcodegen
+          xcodebuild -quiet -project PinDrop.xcodeproj -scheme PinDrop -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build
+          mkdir -p Payload
+          cp -r dd/Build/Products/Release-iphoneos/PinDrop.app Payload/
+          zip -qr PinDrop.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinDrop
+          path: PinDrop.ipa
