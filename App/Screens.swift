@@ -616,7 +616,7 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: "1.0")
                     LabeledContent("License", value: "MIT")
-                    Link("Join Discord Community", destination: URL(string: "https://discord.gg/jzpH9fndY")!)
+                    Link("Join Discord Community", destination: URL(string: "https://discord.gg/aYRRA5cNsg")!)
                     Link("Powered by jkcoxson/idevice (MIT)", destination: URL(string: "https://github.com/jkcoxson/idevice")!)
                     NavigationLink("Open Source & Privacy") {
                         List {

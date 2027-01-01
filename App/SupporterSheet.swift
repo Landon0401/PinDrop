@@ -89,7 +89,7 @@ struct SupporterSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
-                            Link(destination: URL(string: "https://discord.gg/jzpH9fndY")!) {
+                            Link(destination: URL(string: "https://discord.gg/aYRRA5cNsg")!) {
                                 Label("Join Discord to Claim Key", systemImage: "bubble.left.and.bubble.right.fill")
                                     .font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity)
