@@ -19,6 +19,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
     private var activeConnection: NWConnection?
     private var hostHandle: OpaquePointer?
     private var cancelled = false
+    private let keepAlive = AudioKeepAlive()
     private let worker = DispatchQueue(label: "com.pindrop.pairing")
 
     func start(onSuccess: @escaping () -> Void) {
@@ -26,12 +27,12 @@ final class OnDevicePairing: NSObject, ObservableObject {
         running = true
         cancelled = false
         pinCode = nil
+        keepAlive.start()
         status = "Preparing pairing service…"
 
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         let hostName = UIDevice.current.name
-        let model = "iPhone"
         let outputPath = LocationSimulator.pairingURL.path
 
         var handle: OpaquePointer?
@@ -40,18 +41,16 @@ final class OnDevicePairing: NSObject, ObservableObject {
         var txtLen: UInt = 0
 
         let prepErr = hostName.withCString { namePtr in
-            model.withCString { modelPtr in
-                pairable_host_prepare(
-                    namePtr,
-                    modelPtr,
-                    false,
-                    &handle,
-                    &serviceIDPtr,
-                    &txtPtr,
-                    &txtLen,
-                    nil
-                )
-            }
+            pairable_host_prepare(
+                namePtr,
+                nil,   // defaults to "Mac17,7"
+                true,  // pinless pairing (all-zero setup code)
+                &handle,
+                &serviceIDPtr,
+                &txtPtr,
+                &txtLen,
+                nil
+            )
         }
 
         if let prepErr {
@@ -72,10 +71,25 @@ final class OnDevicePairing: NSObject, ObservableObject {
         let serviceID = String(cString: serviceIDPtr)
         idevice_string_free(serviceIDPtr)
 
-        var txtData: Data?
+        var nwTXTRecord = NWTXTRecord()
+        var txtCount = 0
         if let txtPtr, txtLen > 0 {
-            txtData = Data(bytes: txtPtr, count: Int(txtLen))
+            let txtData = Data(bytes: txtPtr, count: Int(txtLen))
             idevice_data_free(txtPtr, txtLen)
+            if let dict = try? PropertyListSerialization.propertyList(from: txtData, format: nil) as? [String: Any] {
+                for (k, v) in dict {
+                    if let s = v as? String {
+                        nwTXTRecord[k] = s
+                        txtCount += 1
+                    } else if let d = v as? Data, let s = String(data: d, encoding: .utf8) {
+                        nwTXTRecord[k] = s
+                        txtCount += 1
+                    } else if let n = v as? NSNumber {
+                        nwTXTRecord[k] = n.stringValue
+                        txtCount += 1
+                    }
+                }
+            }
         }
 
         do {
@@ -83,7 +97,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
             nwListener.service = NWListener.Service(
                 name: serviceID,
                 type: "_remotepairing-pairable-host._tcp",
-                txtRecord: txtData
+                txtRecord: nwTXTRecord
             )
 
             nwListener.stateUpdateHandler = { [weak self] state in
@@ -264,6 +278,7 @@ final class OnDevicePairing: NSObject, ObservableObject {
     }
 
     private func cleanup() {
+        keepAlive.stop()
         listener?.cancel()
         listener = nil
         activeConnection?.cancel()
