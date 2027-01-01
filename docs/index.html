@@ -106,7 +106,7 @@ footer{padding-bottom:100px!important}
 <a class="hide" href="#apps">Apps</a><a class="hide" href="#free">Features</a><a class="hide" href="#perks">Supporter</a><a class="hide" href="#install">Install</a>
 <a href="https://github.com/Landon0401/PinDrop">GitHub</a>
 <a class="btn discord" href="https://discord.gg/aYRRA5cNsg">Discord</a>
-<a class="hide" href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa">Get IPA</a>
+<a class="hide" data-ipa href="https://github.com/Landon0401/PinDrop/releases/latest">Get IPA</a>
 <a class="btn dark" href="#install">Install guide</a>
 </nav></header>
 
@@ -120,7 +120,7 @@ footer{padding-bottom:100px!important}
 <a class="btn discord" href="https://discord.gg/aYRRA5cNsg">Join our Discord</a>
 <a class="btn" href="#perks">See supporter perks</a>
 </div>
-<p class="note">Already know sideloading? <a href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa" style="color:inherit">Get the IPA</a></p>
+<p class="note">Already know sideloading? <a data-ipa href="https://github.com/Landon0401/PinDrop/releases/latest" style="color:inherit">Get the IPA</a></p>
 </div>
 <div class="card">
 <div id="map">
@@ -213,6 +213,13 @@ footer{padding-bottom:100px!important}
 <p class="note">Affiliate link: PinDrop’s creator gets a share, at no extra cost to you. Apple can revoke a certificate early, so read FlareStore’s refund terms before you buy.</p>
 </section>
 
+<section id="shield">
+<h2>Location Shield profile</h2>
+<p class="sub">An optional profile that manages DNS for Apple’s network location servers (gs-loc.apple.com and gs-loc-cn.apple.com).</p>
+<a class="btn dark" href="PinDrop-Location-Shield.mobileconfig">Install profile</a>
+<p class="note">Open this page in Safari and tap Allow. Then go to Settings → Profile Downloaded → Install. To remove it later, go to Settings → General → VPN &amp; Device Management.</p>
+</section>
+
 <section id="install">
 <h2>Installation steps</h2>
 <p class="sub">Pick your signing method for step 1, then follow the rest.</p>
@@ -221,7 +228,7 @@ footer{padding-bottom:100px!important}
 <div class="card"><h3>Paid certificate</h3><p class="note">Use a signing app with your certificate, such as the FlareStore app. No weekly refresh.</p></div>
 </div>
 <ol style="margin-top:22px">
-<li><b>Install PinDrop.</b> <a href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa" style="color:inherit">Download the IPA</a>, open it in SideStore, AltStore or your signing app, and install it.</li>
+<li><b>Install PinDrop.</b> <a data-ipa href="https://github.com/Landon0401/PinDrop/releases/latest" style="color:inherit">Download the IPA</a>, open it in SideStore, AltStore or your signing app, and install it.</li>
 <li><b>Allow it to run.</b> If iOS asks, turn on Developer Mode in Settings → Privacy &amp; Security and restart. If it says the developer is untrusted, trust it in Settings → General → VPN &amp; Device Management.</li>
 <li><b>Set up the VPN.</b> Free users: install LocalDevVPN, connect it and keep “Use External VPN” on in PinDrop. Paid certificate users can use the built-in VPN.</li>
 <li><b>Pair your iPhone.</b> Open PinDrop and follow the PIN pairing steps.</li>
@@ -236,7 +243,7 @@ footer{padding-bottom:100px!important}
 </section>
 </main>
 <a class="btn discord float" href="https://discord.gg/aYRRA5cNsg">Join Discord</a>
-<footer class="wrap">PinDrop 1.0, a virtual GPS location spoofer. MIT License. <a href="https://github.com/Landon0401/PinDrop/releases/tag/v1.0">Release notes</a> and <a href="https://discord.gg/aYRRA5cNsg">Discord</a>.</footer>
+<footer class="wrap">PinDrop 1.0, a virtual GPS location spoofer. MIT License. <a href="https://github.com/Landon0401/PinDrop/releases/latest">Release notes</a> and <a href="https://discord.gg/aYRRA5cNsg">Discord</a>.</footer>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -285,6 +292,10 @@ addEventListener('scroll',()=>{const m=document.documentElement.scrollHeight-inn
 fetch('https://pindrop-price.kenlandon8-600.workers.dev/')
   .then(r=>r.ok?r.json():null)
   .then(d=>{if(d&&d.basic>0)$('price').textContent='from $'+d.basic})
+  .catch(()=>{});
+fetch('https://api.github.com/repos/Landon0401/PinDrop/releases/latest')
+  .then(r=>r.ok?r.json():null)
+  .then(d=>{const a=d&&d.assets.find(x=>x.name.toLowerCase().endsWith('.ipa'));if(a)document.querySelectorAll('[data-ipa]').forEach(l=>l.href=a.browser_download_url)})
   .catch(()=>{});
 </script>
 </body>
