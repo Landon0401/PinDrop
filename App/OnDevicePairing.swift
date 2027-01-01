@@ -43,8 +43,8 @@ final class OnDevicePairing: NSObject, ObservableObject {
         let prepErr = hostName.withCString { namePtr in
             pairable_host_prepare(
                 namePtr,
-                nil,   // defaults to "Mac17,7"
-                true,  // pinless pairing (all-zero setup code)
+                nil,    // defaults to "Mac17,7"
+                false,  // PIN-based pairing
                 &handle,
                 &serviceIDPtr,
                 &txtPtr,
