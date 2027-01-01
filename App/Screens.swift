@@ -613,7 +613,7 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "1.2")
+                    LabeledContent("Version", value: "1.3")
                     LabeledContent("License", value: "MIT")
                     Link("Powered by jkcoxson/idevice (MIT)", destination: URL(string: "https://github.com/jkcoxson/idevice")!)
                     NavigationLink("Open Source & Privacy") {

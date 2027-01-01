@@ -51,9 +51,8 @@ final class ProManager: ObservableObject {
     static let suggestedAmountINR = "199"
     static let usdcBaseAddress = "0xF00B1564D88AA0cdcBcf7CAfFdf57f2ff260Fbe3"
 
-    /// Optional HTTPS endpoint that accepts POST {"key": "..."} and returns {"valid": true}.
-    /// Deploy `server/worker.js` to Cloudflare Workers and paste the URL here.
-    static let verifyEndpointURL: String = ""
+    /// Live HTTPS endpoint that accepts POST {"key": "..."} and returns {"valid": true}.
+    static let verifyEndpointURL: String = "https://pindrop-supporter-verify.kenlandon8-600.workers.dev/verify"
 
     static let freeSavedLimit = 5
     static let freeAccentCount = 3 // Blue, Indigo, Teal
