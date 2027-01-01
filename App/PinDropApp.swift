@@ -42,25 +42,33 @@ struct RootView: View {
     @StateObject private var simulator = LocationSimulator()
     @StateObject private var pairing = OnDevicePairing()
     @StateObject private var route = RouteEngine()
+    @StateObject private var pro = ProManager()
     @StateObject private var toast = ToastCenter()
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage("theme") private var theme = 0
     @AppStorage("accent") private var accent = 0
     @State private var tab = 0
     @State private var showOnboarding = false
+    @State private var paywallFeature: ProFeature?
+    @State private var showSupporterSheet = false
+
+    private func openSupporter(_ feature: ProFeature? = nil) {
+        paywallFeature = feature
+        showSupporterSheet = true
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $tab) {
-                MapScreen(simulator: simulator, route: route, toast: toast, tab: $tab)
+                MapScreen(simulator: simulator, route: route, pro: pro, toast: toast, tab: $tab, onRequestSupporter: openSupporter)
                     .tabItem { Label("Map", systemImage: "map.fill") }.tag(0)
-                LibraryView(route: route, simulator: simulator, toast: toast, tab: $tab)
+                LibraryView(route: route, simulator: simulator, pro: pro, toast: toast, tab: $tab, onRequestSupporter: openSupporter)
                     .tabItem { Label("Library", systemImage: "bookmark.fill") }.tag(1)
                 ConnectView(simulator: simulator, pairing: pairing, toast: toast)
                     .tabItem { Label("Connect", systemImage: "antenna.radiowaves.left.and.right") }.tag(2)
-                SettingsView(route: route, simulator: simulator, toast: toast) {
+                SettingsView(route: route, simulator: simulator, pro: pro, toast: toast, replayOnboarding: {
                     showOnboarding = true
-                }
+                }, onRequestSupporter: openSupporter)
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(3)
             }
             .tint(Theme.color(for: accent))
@@ -94,6 +102,9 @@ struct RootView: View {
                     tab = simulator.hasPairing ? 0 : 2
                 }
             }
+        }
+        .sheet(isPresented: $showSupporterSheet) {
+            SupporterSheet(pro: pro, toast: toast, highlighted: paywallFeature)
         }
     }
 }

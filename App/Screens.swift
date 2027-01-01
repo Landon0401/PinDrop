@@ -18,8 +18,10 @@ enum History {
 struct LibraryView: View {
     @ObservedObject var route: RouteEngine
     @ObservedObject var simulator: LocationSimulator
+    @ObservedObject var pro: ProManager
     @ObservedObject var toast: ToastCenter
     @Binding var tab: Int
+    let onRequestSupporter: (ProFeature?) -> Void
 
     @State private var section = 0
     @State private var name = ""
@@ -47,8 +49,14 @@ struct LibraryView: View {
             .searchable(text: $filterText, prompt: "Filter saved places")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { importingGPX = true } label: {
-                        Label("Import GPX", systemImage: "square.and.arrow.down")
+                    Button {
+                        if pro.isUnlocked(.gpx) {
+                            importingGPX = true
+                        } else {
+                            onRequestSupporter(.gpx)
+                        }
+                    } label: {
+                        Label(pro.isUnlocked(.gpx) ? "Import GPX" : "GPX ✨", systemImage: "square.and.arrow.down")
                     }
                 }
                 if section == 2 {
@@ -210,14 +218,24 @@ struct LibraryView: View {
         Section("Save Current Pins") {
             TextField("Name, e.g. Morning walk", text: $name)
             Button("Save to Library", systemImage: "bookmark.fill") {
+                guard pro.canSaveMore(currentCount: route.saved.count) else {
+                    onRequestSupporter(.unlimitedSaved)
+                    return
+                }
                 route.save(name)
                 toast.show("Saved \"\(name)\"", icon: "bookmark.fill")
                 name = ""
                 section = 0
             }
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || route.stops.isEmpty || route.saved[name] != nil)
-            if !route.stops.isEmpty, let gpxURL = GPXTools.exportTemporaryURL(name: name.isEmpty ? "PinDrop-Route" : name, coordinates: route.stops) {
-                ShareLink(item: gpxURL) { Label("Export Current Pins as GPX", systemImage: "square.and.arrow.up") }
+            if !route.stops.isEmpty {
+                if pro.isUnlocked(.gpx), let gpxURL = GPXTools.exportTemporaryURL(name: name.isEmpty ? "PinDrop-Route" : name, coordinates: route.stops) {
+                    ShareLink(item: gpxURL) { Label("Export Current Pins as GPX", systemImage: "square.and.arrow.up") }
+                } else if !pro.isUnlocked(.gpx) {
+                    Button("Export Current Pins as GPX ✨", systemImage: "square.and.arrow.up") {
+                        onRequestSupporter(.gpx)
+                    }
+                }
             }
         }
         Section("Stops (\(route.stops.count))") {
@@ -452,8 +470,10 @@ struct ConnectView: View {
 struct SettingsView: View {
     @ObservedObject var route: RouteEngine
     @ObservedObject var simulator: LocationSimulator
+    @ObservedObject var pro: ProManager
     @ObservedObject var toast: ToastCenter
     let replayOnboarding: () -> Void
+    let onRequestSupporter: (ProFeature?) -> Void
 
     @AppStorage("alerts") private var alerts = true
     @AppStorage("awake") private var awake = false
@@ -466,6 +486,36 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button {
+                        onRequestSupporter(nil)
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 42, height: 42)
+                                Image(systemName: pro.isSupporter ? "heart.fill" : "sparkles")
+                                    .foregroundStyle(.white)
+                                    .font(.headline)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pro.isSupporter ? "PinDrop Supporter Active" : "Support PinDrop")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(pro.isSupporter ? "Thank you for supporting development." : "Donate via UPI or Crypto to unlock bonus perks.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.bold())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
                 Section("Speed: \(Int(mph ? route.kmh / 1.609 : route.kmh)) \(mph ? "mph" : "km/h")") {
                     Slider(value: $route.kmh, in: 2...200, step: 1)
                     HStack(spacing: 8) {
@@ -491,12 +541,24 @@ struct SettingsView: View {
 
                 Section("Route Behaviour") {
                     Stepper("Wait at stops: \(Int(route.dwell)) s", value: $route.dwell, in: 0...600, step: 10)
-                    Toggle("Stop-and-go traffic", isOn: $route.traffic)
                     Toggle("Follow roads", isOn: $route.roads)
                     Toggle("Walking paths", isOn: $route.walking)
-                    Toggle("Loop route", isOn: $route.loop)
-                    Toggle("Back and forth", isOn: $route.bounce)
-                    Toggle("Natural GPS drift", isOn: $route.jitter)
+                    Toggle(pro.isUnlocked(.realisticDriving) ? "Stop-and-go traffic" : "Stop-and-go traffic ✨", isOn: Binding(
+                        get: { pro.isUnlocked(.realisticDriving) && route.traffic },
+                        set: { if pro.isUnlocked(.realisticDriving) { route.traffic = $0 } else { onRequestSupporter(.realisticDriving) } }
+                    ))
+                    Toggle(pro.isUnlocked(.realisticDriving) ? "Loop route" : "Loop route ✨", isOn: Binding(
+                        get: { pro.isUnlocked(.realisticDriving) && route.loop },
+                        set: { if pro.isUnlocked(.realisticDriving) { route.loop = $0 } else { onRequestSupporter(.realisticDriving) } }
+                    ))
+                    Toggle(pro.isUnlocked(.realisticDriving) ? "Back and forth" : "Back and forth ✨", isOn: Binding(
+                        get: { pro.isUnlocked(.realisticDriving) && route.bounce },
+                        set: { if pro.isUnlocked(.realisticDriving) { route.bounce = $0 } else { onRequestSupporter(.realisticDriving) } }
+                    ))
+                    Toggle(pro.isUnlocked(.realisticDriving) ? "Natural GPS drift" : "Natural GPS drift ✨", isOn: Binding(
+                        get: { pro.isUnlocked(.realisticDriving) && route.jitter },
+                        set: { if pro.isUnlocked(.realisticDriving) { route.jitter = $0 } else { onRequestSupporter(.realisticDriving) } }
+                    ))
                 }
 
                 Section("Appearance") {
@@ -511,11 +573,19 @@ struct SettingsView: View {
                         Text("Accent Colour").font(.subheadline).foregroundStyle(.secondary)
                         HStack(spacing: 12) {
                             ForEach(Theme.colors.indices, id: \.self) { i in
-                                Button { accent = i } label: {
+                                let unlocked = pro.canUseAccent(index: i)
+                                Button {
+                                    if unlocked { accent = i } else { onRequestSupporter(.extraThemes) }
+                                } label: {
                                     ZStack {
                                         Circle().fill(Theme.colors[i]).frame(width: 30, height: 30)
+                                            .opacity(unlocked ? 1.0 : 0.45)
                                         if accent == i {
                                             Circle().strokeBorder(.white, lineWidth: 2.5).frame(width: 24, height: 24)
+                                        } else if !unlocked {
+                                            Image(systemName: "lock.fill")
+                                                .font(.caption2.bold())
+                                                .foregroundStyle(.white)
                                         }
                                     }
                                 }
@@ -543,7 +613,7 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "1.1")
+                    LabeledContent("Version", value: "1.2")
                     LabeledContent("License", value: "MIT")
                     Link("Powered by jkcoxson/idevice (MIT)", destination: URL(string: "https://github.com/jkcoxson/idevice")!)
                     NavigationLink("Open Source & Privacy") {

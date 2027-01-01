@@ -4,8 +4,10 @@ import SwiftUI
 struct MapScreen: View {
     @ObservedObject var simulator: LocationSimulator
     @ObservedObject var route: RouteEngine
+    @ObservedObject var pro: ProManager
     @ObservedObject var toast: ToastCenter
     @Binding var tab: Int
+    let onRequestSupporter: (ProFeature?) -> Void
 
     @AppStorage("mapStyleMode") private var mapStyleMode = 0
     @AppStorage("mph") private var mph = false
@@ -243,7 +245,11 @@ struct MapScreen: View {
                 }
             }
             if simulator.active && !simulator.isRoute {
-                railButton(icon: "gamecontroller.fill", active: showJoystick) {
+                railButton(icon: pro.isUnlocked(.joystick) ? "gamecontroller.fill" : "sparkles", active: showJoystick) {
+                    guard pro.isUnlocked(.joystick) else {
+                        onRequestSupporter(.joystick)
+                        return
+                    }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         showJoystick.toggle()
                         if showJoystick, let c = simulator.current ?? route.stops.first {
@@ -429,7 +435,15 @@ struct MapScreen: View {
                         route.paused.toggle()
                     }
                 } else {
-                    big(showJoystick ? "Hide Stick" : "Joystick", "gamecontroller.fill", tint: showJoystick ? .green : accentColor) {
+                    big(
+                        pro.isUnlocked(.joystick) ? (showJoystick ? "Hide Stick" : "Joystick") : "Joystick ✨",
+                        "gamecontroller.fill",
+                        tint: showJoystick ? .green : accentColor
+                    ) {
+                        guard pro.isUnlocked(.joystick) else {
+                            onRequestSupporter(.joystick)
+                            return
+                        }
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                             showJoystick.toggle()
                             if showJoystick, let c = simulator.current ?? route.stops.first {
@@ -477,7 +491,13 @@ struct MapScreen: View {
                 Button { _ = route.stops.popLast(); route.resetComputed() } label: {
                     Label("Undo", systemImage: "arrow.uturn.backward")
                 }
-                Button { showSavePrompt = true } label: {
+                Button {
+                    if pro.canSaveMore(currentCount: route.stops.count == 1 ? route.saved.count : route.saved.count) {
+                        showSavePrompt = true
+                    } else {
+                        onRequestSupporter(.unlimitedSaved)
+                    }
+                } label: {
                     Label("Save", systemImage: "bookmark")
                 }
                 if route.stops.count > 1 {
