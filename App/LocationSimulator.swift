@@ -141,6 +141,20 @@ final class LocationSimulator: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var headingDegrees = 0.0
     @Published private(set) var onMobileData = false
+    @Published private(set) var inAirplaneMode = false
+    @Published var mobileDataStep: MobileDataStep = .none
+
+    enum MobileDataStep: Equatable {
+        case none
+        case prompt
+        case waitingForAirplaneOn
+        case connectingInAirplane
+        case readyTurnAirplaneOff
+    }
+
+    private var pendingStartCoord: CLLocationCoordinate2D?
+    private var pendingStartStep: ((TimeInterval) -> CLLocationCoordinate2D)?
+    private var pendingCheckOnly = false
 
     // Joystick vector (-1...1)
     private var joyX = 0.0
@@ -165,7 +179,18 @@ final class LocationSimulator: ObservableObject {
     init() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let cellularOnly = path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi)
-            Task { @MainActor in self?.onMobileData = cellularOnly }
+            let airplane = !path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.wiredEthernet)
+            Task { @MainActor in
+                guard let self else { return }
+                self.onMobileData = cellularOnly
+                self.inAirplaneMode = airplane
+                if airplane && self.mobileDataStep == .waitingForAirplaneOn {
+                    self.mobileDataStep = .connectingInAirplane
+                    self.resumePendingAfterAirplane()
+                } else if !airplane && self.mobileDataStep == .readyTurnAirplaneOff {
+                    self.mobileDataStep = .none
+                }
+            }
         }
         pathMonitor.start(queue: DispatchQueue(label: "com.pindrop.netpath"))
         vpn.onChange = { [weak self] state in self?.vpnState = state }
@@ -208,6 +233,17 @@ final class LocationSimulator: ObservableObject {
     }
 
     func start(_ coord: CLLocationCoordinate2D, step: ((TimeInterval) -> CLLocationCoordinate2D)? = nil) {
+        if onMobileData && !active {
+            pendingStartCoord = coord
+            pendingStartStep = step
+            pendingCheckOnly = false
+            mobileDataStep = .prompt
+            return
+        }
+        beginStart(coord, step: step)
+    }
+
+    private func beginStart(_ coord: CLLocationCoordinate2D, step: ((TimeInterval) -> CLLocationCoordinate2D)? = nil) {
         stopRun += 1
         stopping = false
         stopFailed = false
@@ -335,6 +371,17 @@ final class LocationSimulator: ObservableObject {
 
     func checkConnection() {
         guard target == nil, !stopping else { return }
+        if onMobileData {
+            pendingCheckOnly = true
+            pendingStartCoord = nil
+            pendingStartStep = nil
+            mobileDataStep = .prompt
+            return
+        }
+        beginCheckConnection()
+    }
+
+    private func beginCheckConnection() {
         status = "Testing connection…"
         let path = Self.pairingURL.path
         let mobile = onMobileData
@@ -360,7 +407,12 @@ final class LocationSimulator: ObservableObject {
                     try session.testConnection(pairingPath: path)
                     message = "Connected to loopback tunnel."
                     errText = nil
-                    Task { @MainActor in self.lastAck = Date() }
+                    Task { @MainActor in
+                        self.lastAck = Date()
+                        if self.mobileDataStep == .connectingInAirplane {
+                            self.mobileDataStep = .readyTurnAirplaneOff
+                        }
+                    }
                 } catch {
                     errText = error.localizedDescription
                     let refused = error.localizedDescription.contains("Connection refused")
@@ -444,6 +496,10 @@ final class LocationSimulator: ObservableObject {
             lastError = nil
             lastAck = Date()
             status = isJoystick ? "Joystick" : "Simulating"
+            if mobileDataStep == .connectingInAirplane {
+                mobileDataStep = .readyTurnAirplaneOff
+                notify("airplane-off", "Connected! You can turn Airplane Mode off now.", after: 0.2)
+            }
             notify("dead", "PinDrop stopped responding. Simulation may have ended.", after: 30)
         case .failure(let err):
             ticksFailed += 1
@@ -458,6 +514,34 @@ final class LocationSimulator: ObservableObject {
                 notifications.removePendingNotificationRequests(withIdentifiers: ["dead"])
                 notify("lost", "Location simulation disconnected.", after: 1)
             }
+        }
+    }
+
+    func confirmMobileDataMode() {
+        if inAirplaneMode {
+            mobileDataStep = .connectingInAirplane
+            resumePendingAfterAirplane()
+        } else {
+            mobileDataStep = .waitingForAirplaneOn
+        }
+    }
+
+    func cancelMobileDataMode() {
+        mobileDataStep = .none
+        pendingStartCoord = nil
+        pendingStartStep = nil
+        pendingCheckOnly = false
+    }
+
+    private func resumePendingAfterAirplane() {
+        if pendingCheckOnly {
+            pendingCheckOnly = false
+            beginCheckConnection()
+        } else if let coord = pendingStartCoord {
+            let s = pendingStartStep
+            pendingStartCoord = nil
+            pendingStartStep = nil
+            beginStart(coord, step: s)
         }
     }
 

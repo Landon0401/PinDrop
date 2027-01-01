@@ -90,6 +90,11 @@ struct RootView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .zIndex(999)
             }
+
+            if simulator.mobileDataStep != .none {
+                MobileDataSheet(simulator: simulator)
+                    .zIndex(998)
+            }
         }
         .fullScreenCover(isPresented: Binding(
             get: { !onboarded || showOnboarding },
