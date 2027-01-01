@@ -92,6 +92,11 @@ details[open] p{animation:rise .35s}
 .float{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:8;box-shadow:0 10px 28px #0006}
 @media(max-width:480px){nav{gap:10px}nav a.btn.discord{display:none}}
 footer{padding-bottom:100px!important}
+.flare{display:flex;align-items:center;gap:14px;max-width:560px;color:var(--text);text-decoration:none;background:radial-gradient(circle at 0 100%,#ff2d5540,transparent 60%),var(--card);transition:transform .25s,box-shadow .25s}
+.flare:hover{transform:translateY(-4px);box-shadow:0 16px 34px #ff2d5540}
+.flare svg{flex:none;width:40px;height:40px;fill:none;stroke:#ff2d55;stroke-width:1.4;stroke-linejoin:round}
+.flare b{margin-right:auto;font-size:1.1rem}
+.flare span{background:#d91e45;color:#fff;font-weight:600;padding:10px 16px;border-radius:12px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -101,7 +106,8 @@ footer{padding-bottom:100px!important}
 <a class="hide" href="#apps">Apps</a><a class="hide" href="#free">Features</a><a class="hide" href="#perks">Supporter</a><a class="hide" href="#install">Install</a>
 <a href="https://github.com/Landon0401/PinDrop">GitHub</a>
 <a class="btn discord" href="https://discord.gg/jzpH9fndY">Discord</a>
-<a class="btn dark" href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa">Get IPA</a>
+<a class="hide" href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa">Get IPA</a>
+<a class="btn dark" href="#install">Install guide</a>
 </nav></header>
 
 <main class="wrap">
@@ -110,10 +116,11 @@ footer{padding-bottom:100px!important}
 <h1>Location spoofer <span class="grad">for your iPhone</span></h1>
 <p class="sub">PinDrop 1.0 is open source and spoofs your location right on your iPhone. Teleport, pair and build basic routes for free.</p>
 <div class="row">
-<a class="btn dark" href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa">Download IPA (v1.0)</a>
+<a class="btn dark" href="#install">Installation steps</a>
 <a class="btn discord" href="https://discord.gg/jzpH9fndY">Join our Discord</a>
 <a class="btn" href="#perks">See supporter perks</a>
 </div>
+<p class="note">Already know sideloading? <a href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa" style="color:inherit">Get the IPA</a></p>
 </div>
 <div class="card">
 <div id="map">
@@ -194,12 +201,31 @@ footer{padding-bottom:100px!important}
 </div>
 </section>
 
+<section id="sign">
+<h2>Put it on your iPhone</h2>
+<p class="sub">A paid certificate lasts up to a year, so no weekly re-signing.</p>
+<a class="card flare" href="https://flarestore.vip/p/mridken" target="_blank" rel="sponsored noopener">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM12 2v20M3 7l18 10M21 7L3 17"/><circle cx="12" cy="12" r="3"/></svg>
+<b>FlareStore</b><span id="price">from $3.99</span>
+</a>
+<p class="note">Or sign it free with your Apple ID, every 7 days.</p>
+<p class="card" style="max-width:560px"><b>VPN:</b> the built-in VPN works only with paid certificates. With free Apple ID signing, you need LocalDevVPN.</p>
+<p class="note">Affiliate link: PinDrop’s creator gets a share, at no extra cost to you. Apple can revoke a certificate early, so read FlareStore’s refund terms before you buy.</p>
+</section>
+
 <section id="install">
-<h2>Install</h2>
-<ol>
-<li>Sideload the IPA with your preferred signing tool, and turn on Developer Mode if iOS asks.</li>
-<li>With a free certificate, install LocalDevVPN and keep “Use External VPN” on.</li>
-<li>Pair your iPhone with the PIN, then drop a pin.</li>
+<h2>Installation steps</h2>
+<p class="sub">Pick your signing method for step 1, then follow the rest.</p>
+<div class="grid">
+<div class="card"><h3>Free, with your Apple ID</h3><p class="note">Use SideStore or AltStore. Set it up first using its own guide, which needs a computer. Apps must be refreshed every 7 days.</p></div>
+<div class="card"><h3>Paid certificate</h3><p class="note">Use a signing app with your certificate, such as the FlareStore app. No weekly refresh.</p></div>
+</div>
+<ol style="margin-top:22px">
+<li><b>Install PinDrop.</b> <a href="https://github.com/Landon0401/PinDrop/releases/download/v1.0/PinDrop-v1.0.ipa" style="color:inherit">Download the IPA</a>, open it in SideStore, AltStore or your signing app, and install it.</li>
+<li><b>Allow it to run.</b> If iOS asks, turn on Developer Mode in Settings → Privacy &amp; Security and restart. If it says the developer is untrusted, trust it in Settings → General → VPN &amp; Device Management.</li>
+<li><b>Set up the VPN.</b> Free users: install LocalDevVPN, connect it and keep “Use External VPN” on in PinDrop. Paid certificate users can use the built-in VPN.</li>
+<li><b>Pair your iPhone.</b> Open PinDrop and follow the PIN pairing steps.</li>
+<li><b>Spoof your location.</b> Choose a spot on the map and drop your pin.</li>
 </ol>
 </section>
 
@@ -256,6 +282,10 @@ if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&'IntersectionObserver
 }
 document.querySelectorAll('.perk').forEach(c=>c.onpointermove=e=>{const r=c.getBoundingClientRect();c.style.setProperty('--x',e.clientX-r.left+'px');c.style.setProperty('--y',e.clientY-r.top+'px')});
 addEventListener('scroll',()=>{const m=document.documentElement.scrollHeight-innerHeight;$('bar').style.transform=`scaleX(${m?scrollY/m:0})`},{passive:true});
+fetch('https://pindrop-price.kenlandon8-600.workers.dev/')
+  .then(r=>r.ok?r.json():null)
+  .then(d=>{if(d&&d.basic>0)$('price').textContent='from $'+d.basic})
+  .catch(()=>{});
 </script>
 </body>
 </html>
