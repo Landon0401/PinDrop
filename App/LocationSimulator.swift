@@ -396,6 +396,9 @@ final class LocationSimulator: ObservableObject {
                 guard vpn.state == .on else {
                     status = "Test failed: Built-in VPN did not connect."
                     lastError = vpn.state.text
+                    if mobileDataStep == .connectingInAirplane {
+                        mobileDataStep = .none
+                    }
                     return
                 }
                 status = "Testing connection…"
@@ -423,6 +426,9 @@ final class LocationSimulator: ObservableObject {
                 Task { @MainActor in
                     self.status = message
                     self.lastError = errText
+                    if errText != nil && self.mobileDataStep == .connectingInAirplane {
+                        self.mobileDataStep = .none
+                    }
                 }
             }
         }
@@ -508,6 +514,9 @@ final class LocationSimulator: ObservableObject {
                 status = "Disconnected: toggle Airplane Mode briefly to reopen loopback."
             } else {
                 status = "Disconnected: \(err.localizedDescription)"
+            }
+            if mobileDataStep == .connectingInAirplane {
+                mobileDataStep = .none
             }
             if !lost {
                 lost = true
