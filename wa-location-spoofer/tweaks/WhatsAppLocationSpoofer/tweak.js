@@ -139,4 +139,4 @@ hook("CLLocation", "altitude", (self, orig) => spoofedCoordinate() ? altitude() 
 hook("CLLocation", "speed", (self, orig) => spoofedCoordinate() ? 0.0 : orig());
 hook("CLLocation", "course", (self, orig) => spoofedCoordinate() ? -1.0 : orig());
 
-log("WhatsApp Location Spoofer loaded");
+log("PinDrop Location Spoofer loaded");
