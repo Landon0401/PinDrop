@@ -345,6 +345,7 @@ struct ConnectView: View {
                         } label: {
                             Label("Test Connection", systemImage: "bolt.fill")
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity)
                         }
@@ -613,8 +614,9 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: "1.3")
+                    LabeledContent("Version", value: "1.4")
                     LabeledContent("License", value: "MIT")
+                    Link("Join Discord Community", destination: URL(string: "https://discord.gg/jzpH9fndY")!)
                     Link("Powered by jkcoxson/idevice (MIT)", destination: URL(string: "https://github.com/jkcoxson/idevice")!)
                     NavigationLink("Open Source & Privacy") {
                         List {

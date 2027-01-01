@@ -85,9 +85,17 @@ struct SupporterSheet: View {
                                 cryptoCard
                             }
 
-                            Text("After donating, send your payment reference / tx hash to receive your supporter key.")
+                            Text("After donating, send your payment proof (UPI screenshot / UTR or Base tx hash) to my personal Discord from the server to receive your supporter key:")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+
+                            Link(destination: URL(string: "https://discord.gg/jzpH9fndY")!) {
+                                Label("Join Discord to Claim Key", systemImage: "bubble.left.and.bubble.right.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.indigo)
                         }
                         .padding(14)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
