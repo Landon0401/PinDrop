@@ -44,6 +44,22 @@ Run it again after you change a `tweak.js` or `package.json`, then push.
    app, and tap **Inject**.
 6. Open the app. It reads the coordinates from the settings.
 
+## Button inside the app
+
+The tweak adds a small floating **PinDrop** button inside the app (near the
+top right corner). Tap it to open the panel.
+
+- **location line**: shows the fake location, or *Using real location*.
+- **Text field**: type `latitude, longitude`, or paste a Google or Apple Maps
+  link that has the coordinates. Tap **Set**.
+- **Saved**: opens the list of saved places. Tap a place to use it.
+- **Real**: turns spoofing off and uses the real location.
+- **Close**: hides the panel.
+
+The panel changes the same settings as the jinsb Tweaks tab. A change made in
+the app is kept when jinsb is opened again. The button is hidden when the
+tweak is switched off in jinsb.
+
 Turn **Spoof location** off to use the real location again. A tweak lasts
 until its app is closed. Inject the app again after a restart.
 
