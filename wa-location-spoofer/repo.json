@@ -5,46 +5,46 @@
   {
    "id": "com.landon.findmy-location-spoofer",
    "name": "Find My Location Spoofer",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "author": "Landon0401",
    "description": "Spoof the location the Find My app reads from CoreLocation. Set a saved place, paste a Google or Apple Maps link, or type latitude and longitude, then inject Find My from the Apps tab. You can also set the location from the PinDrop button inside the app.",
    "section": "Apps",
    "app": "com.apple.findmy",
-   "file": "packages/com.landon.findmy-location-spoofer-1.1.0.json",
-   "sha256": "210c3c229bb4024b68f31bc59285590b17dd7a83aebc4a4eb2f64a30b7b200e2"
+   "file": "packages/com.landon.findmy-location-spoofer-1.2.0.json",
+   "sha256": "c8e87ae40a1687b1c34a55f5be5dc47c2b070aa07fa35f58dc87fac297b54dd3"
   },
   {
    "id": "com.landon.life360-location-spoofer",
    "name": "Life360 Location Spoofer",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "author": "Landon0401",
    "description": "Spoof the location Life360 reads from CoreLocation. Set a saved place, paste a Google or Apple Maps link, or type latitude and longitude, then inject Life360 from the Apps tab. You can also set the location from the PinDrop button inside the app.",
    "section": "Apps",
    "app": "com.life360.safetymap",
-   "file": "packages/com.landon.life360-location-spoofer-1.1.0.json",
-   "sha256": "062265168cef4859e735f8a99dff7171297be49d9cf5305c5bf07daf80d34a82"
+   "file": "packages/com.landon.life360-location-spoofer-1.2.0.json",
+   "sha256": "12a6f33643e3fa5be8e4aba318ffb6b6e6ee647371cf401c872e700104f7b5de"
   },
   {
    "id": "com.landon.snapchat-location-spoofer",
    "name": "Snapchat Location Spoofer",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "author": "Landon0401",
    "description": "Spoof the location Snapchat reads from CoreLocation. Set a saved place, paste a Google or Apple Maps link, or type latitude and longitude, then inject Snapchat from the Apps tab. You can also set the location from the PinDrop button inside the app.",
    "section": "Apps",
    "app": "com.toyopagroup.picaboo",
-   "file": "packages/com.landon.snapchat-location-spoofer-1.1.0.json",
-   "sha256": "81ef0a2d7d7895dc8323507b6a63167b97dc6f98f1078a486ec4dea1350b9379"
+   "file": "packages/com.landon.snapchat-location-spoofer-1.2.0.json",
+   "sha256": "85d4a6c38d7fd70745d1b345289586b1ee9bb4e83fe69deff2d83cd884ceef99"
   },
   {
    "id": "com.landon.wa-location-spoofer",
    "name": "WhatsApp Location Spoofer",
-   "version": "1.2.0",
+   "version": "1.3.0",
    "author": "Landon0401",
    "description": "Spoof the location WhatsApp reads from CoreLocation. Set a saved place, paste a Google or Apple Maps link, or type latitude and longitude, then inject WhatsApp from the Apps tab. You can also set the location from the PinDrop button inside the app.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
-   "file": "packages/com.landon.wa-location-spoofer-1.2.0.json",
-   "sha256": "8170621b582b813a857494f9be198c5daadb011bbc9113720fc832b834e4459e"
+   "file": "packages/com.landon.wa-location-spoofer-1.3.0.json",
+   "sha256": "268407988e9b8bc83e060f7c484bfa3f6cdcb23778164c2e9c5f62f5a1b339e5"
   }
  ]
 }

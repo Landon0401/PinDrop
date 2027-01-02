@@ -16,6 +16,9 @@
 // Version 1.2.0 adds a small panel inside the app (a floating PinDrop button).
 // It sets the same settings as the jinsb Tweaks tab through setPref(). The
 // panel uses no blocks, because jinsb cannot pass a block from a script.
+// Version 1.3.0 adds a map (MKMapView) to pick a point: move the map, then
+// tap "Use this point". The panel also sets the location in `cfg` at once, so
+// Set works even when saving a setting fails, and shows errors in the panel.
 
 // Saved places: the choice labels in package.json must match these names.
 var PLACES = {
@@ -232,55 +235,176 @@ function refreshStatus() {
   } catch (e) {}
 }
 
-function setSavedOpen(open) {
-  if (!ui) return;
-  ui.savedOpen = !!open;
+// Run a button action. If it fails, write the error in the panel and in the
+// jinsb log, so the reason is visible.
+function safeCall(name, fn) {
+  try { fn(); }
+  catch (e) {
+    try { log("PinDrop panel: " + name + ": " + e); } catch (x) {}
+    setMessage(name + " failed: " + e);
+  }
+}
+
+function readAccuracy() {
+  var a = Number(pref("accuracy"));
+  return (isFinite(a) && a > 0) ? a : 5;
+}
+
+function readAltitude() {
+  var al = Number(pref("altitude"));
+  return isFinite(al) ? al : 10;
+}
+
+function readRadius() {
+  var r = Number(pref("jitter"));
+  return r > 0 ? r : 0;
+}
+
+// Set the fake location in cfg right away, then save it in the settings. The
+// hooks read cfg, so the new point works at once even if saving a setting
+// fails.
+function applyCoords(lat, lon, message) {
+  if (!valid(lat, lon)) {
+    setMessage("Not a valid location.");
+    return false;
+  }
+  var jc = jitter([lat, lon], readRadius());
+  if (!valid(jc[0], jc[1])) {
+    setMessage("Not a valid location.");
+    return false;
+  }
+  cfg.coord = jc;
+  cfg.acc = readAccuracy();
+  cfg.alt = readAltitude();
   try {
-    ui.saved.setHidden_(!ui.savedOpen);
-    ui.panel.setFrame_([8, 50, ui.panelW, ui.savedOpen ? 356 : 182]);
+    setPref("mode", "Latitude and longitude");
+    setPref("latitude", String(lat));
+    setPref("longitude", String(lon));
+    setPref("enabled", true);
+  } catch (e) {
+    try { log("PinDrop: settings not saved: " + e); } catch (x) {}
+  }
+  refreshStatus();
+  setMessage(message || "Location set.");
+  return true;
+}
+
+function applyPlace(name) {
+  var p = PLACES[name];
+  if (!p) {
+    setMessage("Unknown saved place.");
+    return;
+  }
+  var jc = jitter([p[0], p[1]], readRadius());
+  if (!valid(jc[0], jc[1])) {
+    setMessage("Saved place is not valid.");
+    return;
+  }
+  cfg.coord = jc;
+  cfg.acc = readAccuracy();
+  cfg.alt = readAltitude();
+  try {
+    setPref("mode", "Saved place");
+    setPref("place", name);
+    setPref("enabled", true);
+  } catch (e) {
+    try { log("PinDrop: settings not saved: " + e); } catch (x) {}
+  }
+  refreshStatus();
+  setMessage("Saved place: " + name);
+}
+
+function useReal() {
+  cfg.coord = null;
+  try { setPref("enabled", false); } catch (e) {
+    try { log("PinDrop: settings not saved: " + e); } catch (x) {}
+  }
+  refreshStatus();
+  setMessage("Using the real location.");
+}
+
+function applyTyped() {
+  if (!ui) return;
+  var raw = String(ui.field.text() || "").trim();
+  if (!raw) {
+    setMessage("Type latitude and longitude or paste a maps link first.");
+    return;
+  }
+  var c = parseMapsLink(raw);
+  if (!c) {
+    setMessage("Not a valid location. Type lat, lon or paste a full maps link.");
+    return;
+  }
+  applyCoords(c[0], c[1], "Location set: " + c[0].toFixed(4) + ", " + c[1].toFixed(4));
+  try { ui.field.setText_(c[0] + ", " + c[1]); } catch (e) {}
+  try { ui.field.resignFirstResponder(); } catch (e) {}
+}
+
+function choosePlace(index) {
+  var name = PLACE_NAMES[index];
+  if (name) applyPlace(name);
+}
+
+// extra is "none", "saved" or "map": what is open below the top of the panel.
+function showExtra(which) {
+  if (!ui) return;
+  if (which === "map" && !ui.map) {
+    setMessage("The map is not available in this app.");
+    return;
+  }
+  ui.extra = (ui.extra === which) ? "none" : which;
+  try {
+    ui.saved.setHidden_(ui.extra !== "saved");
+    if (ui.mapBox) ui.mapBox.setHidden_(ui.extra !== "map");
+    var h = ui.extra === "none" ? 182 : (ui.extra === "saved" ? 356 : 512);
+    ui.panel.setFrame_([8, 50, ui.panelW, h]);
+    if (ui.extra === "map") centerMap();
   } catch (e) {}
 }
 
 function setPanelOpen(open) {
   if (!ui) return;
   try {
-    if (!open) setSavedOpen(false);
+    if (!open) {
+      ui.extra = "none";
+      ui.saved.setHidden_(true);
+      if (ui.mapBox) ui.mapBox.setHidden_(true);
+      ui.panel.setFrame_([8, 50, ui.panelW, 182]);
+    }
     ui.panel.setHidden_(!open);
     if (open) refreshStatus();
   } catch (e) {}
 }
 
-function applyTyped() {
-  if (!ui) return;
-  var raw = String(ui.field.text() || "");
-  var c = parseMapsLink(raw);
-  if (!c) {
-    setMessage("Not a valid location. Type lat, lon or paste a full maps link.");
+function centerMap() {
+  if (!ui || !ui.map) return;
+  var lat = Number(pref("latitude")), lon = Number(pref("longitude"));
+  if (cfg.coord) { lat = cfg.coord[0]; lon = cfg.coord[1]; }
+  if (!valid(lat, lon)) { lat = PLACES["Mumbai, India"][0]; lon = PLACES["Mumbai, India"][1]; }
+  try {
+    ui.map.setRegion_animated_([lat, lon, 0.05, 0.05], false);
+  } catch (e) {
+    try { ui.map.setCenterCoordinate_animated_([lat, lon], false); } catch (x) {
+      try { log("PinDrop map: " + x); } catch (y) {}
+    }
+  }
+}
+
+function useMapPoint() {
+  if (!ui || !ui.map) {
+    setMessage("The map is not available in this app.");
     return;
   }
-  setPref("mode", "Latitude and longitude");
-  setPref("latitude", String(c[0]));
-  setPref("longitude", String(c[1]));
-  setPref("enabled", true);
-  try { ui.field.setText_(c[0] + ", " + c[1]); } catch (e) {}
-  setMessage("Location set.");
-  refreshStatus();
-}
-
-function choosePlace(index) {
-  var name = PLACE_NAMES[index];
-  if (!name) return;
-  setPref("mode", "Saved place");
-  setPref("place", name);
-  setPref("enabled", true);
-  setMessage("Saved place: " + name);
-  refreshStatus();
-}
-
-function useReal() {
-  setPref("enabled", false);
-  setMessage("Using the real location.");
-  refreshStatus();
+  var c = null;
+  try { c = ui.map.centerCoordinate(); } catch (e) {
+    try { log("PinDrop map: " + e); } catch (x) {}
+  }
+  if (!c || c.length < 2) {
+    setMessage("Could not read the map center.");
+    return;
+  }
+  var lat = Number(c[0]), lon = Number(c[1]);
+  applyCoords(lat, lon, "Map point set: " + lat.toFixed(4) + ", " + lon.toFixed(4));
 }
 
 function buildUI() {
@@ -314,12 +438,14 @@ function buildUI() {
   // A class of its own for the button taps. UIButton sends a message to its
   // target, so no block is needed.
   var ctrl = newClass("PinDropLocationController", "NSObject", {
-    "pdToggle:": ["v@:@", function (self, orig, sender) { if (ui) setPanelOpen(ui.panel.isHidden()); }],
-    "pdSet:": ["v@:@", function (self, orig, sender) { applyTyped(); }],
-    "pdSaved:": ["v@:@", function (self, orig, sender) { if (ui) setSavedOpen(!ui.savedOpen); }],
-    "pdReal:": ["v@:@", function (self, orig, sender) { useReal(); }],
-    "pdClose:": ["v@:@", function (self, orig, sender) { setPanelOpen(false); }],
-    "pdPlace:": ["v@:@", function (self, orig, sender) { choosePlace(Number(sender.tag())); }]
+    "pdToggle:": ["v@:@", function (self, orig, sender) { safeCall("Open", function () { if (ui) setPanelOpen(ui.panel.isHidden()); }); }],
+    "pdSet:": ["v@:@", function (self, orig, sender) { safeCall("Set", applyTyped); }],
+    "pdMap:": ["v@:@", function (self, orig, sender) { showExtra("map"); }],
+    "pdSaved:": ["v@:@", function (self, orig, sender) { showExtra("saved"); }],
+    "pdReal:": ["v@:@", function (self, orig, sender) { safeCall("Real", useReal); }],
+    "pdClose:": ["v@:@", function (self, orig, sender) { safeCall("Close", function () { setPanelOpen(false); }); }],
+    "pdPlace:": ["v@:@", function (self, orig, sender) { safeCall("Saved place", function () { choosePlace(Number(sender.tag())); }); }],
+    "pdMapUse:": ["v@:@", function (self, orig, sender) { safeCall("Use map point", useMapPoint); }]
   });
   ctrl = ctrl.alloc().init();
   ctrl.retain();
@@ -357,18 +483,21 @@ function buildUI() {
   field.setClearButtonMode_(1);
   panel.addSubview_(field);
 
-  var rowY = 98, bh = 34, gap = 6;
-  var bw = Math.floor((panelW - 32 - gap * 3) / 4);
-  var btnSet = makeButton([16, rowY, bw, bh], "Set", blue, white);
+  var rowY = 98, bh = 34, gap = 5;
+  var bw = Math.floor((panelW - 32 - gap * 4) / 5);
+  var btnSet = makeButton([16, rowY, bw, bh], "Set", blue, white, 13);
   btnSet.addTarget_action_forControlEvents_(ctrl, "pdSet:", 64);
   panel.addSubview_(btnSet);
-  var btnSaved = makeButton([16 + (bw + gap), rowY, bw, bh], "Saved", gray, white);
+  var btnMap = makeButton([16 + (bw + gap), rowY, bw, bh], "Map", gray, white, 13);
+  btnMap.addTarget_action_forControlEvents_(ctrl, "pdMap:", 64);
+  panel.addSubview_(btnMap);
+  var btnSaved = makeButton([16 + 2 * (bw + gap), rowY, bw, bh], "Saved", gray, white, 13);
   btnSaved.addTarget_action_forControlEvents_(ctrl, "pdSaved:", 64);
   panel.addSubview_(btnSaved);
-  var btnReal = makeButton([16 + 2 * (bw + gap), rowY, bw, bh], "Real", gray, white);
+  var btnReal = makeButton([16 + 3 * (bw + gap), rowY, bw, bh], "Real", gray, white, 13);
   btnReal.addTarget_action_forControlEvents_(ctrl, "pdReal:", 64);
   panel.addSubview_(btnReal);
-  var btnClose = makeButton([16 + 3 * (bw + gap), rowY, bw, bh], "Close", gray, white);
+  var btnClose = makeButton([16 + 4 * (bw + gap), rowY, bw, bh], "Close", gray, white, 13);
   btnClose.addTarget_action_forControlEvents_(ctrl, "pdClose:", 64);
   panel.addSubview_(btnClose);
 
@@ -391,6 +520,50 @@ function buildUI() {
   }
   saved.setContentSize_([panelW, 8 + PLACE_NAMES.length * (rowH + rowGap)]);
 
+  // MapKit map. Move the map; the pin shows the center. "Use this point"
+  // takes the center. If the app has not loaded MapKit, try to load it.
+  var mapBox = null, map = null;
+  try {
+    var MK = cls("MKMapView");
+    if (!MK) {
+      try {
+        cls("NSBundle").bundleWithPath_("/System/Library/Frameworks/MapKit.framework").load();
+      } catch (e) {}
+      MK = cls("MKMapView");
+    }
+    if (MK) {
+      var mapW = panelW - 32, mapH = 250;
+      mapBox = cls("UIView").alloc().initWithFrame_([0, 178, panelW, 326]);
+      mapBox.setBackgroundColor_(clear);
+      mapBox.setHidden_(true);
+      panel.addSubview_(mapBox);
+
+      map = MK.alloc().initWithFrame_([16, 8, mapW, mapH]);
+      try { map.setShowsUserLocation_(false); } catch (e) {}
+      try { map.setZoomEnabled_(true); } catch (e) {}
+      try { map.setScrollEnabled_(true); } catch (e) {}
+      mapBox.addSubview_(map);
+
+      var pin = makeLabel([16 + mapW / 2 - 14, 8 + mapH / 2 - 22, 28, 28], 24, false, white);
+      pin.setText_("\ud83d\udccd");
+      pin.setBackgroundColor_(clear);
+      try { pin.setUserInteractionEnabled_(false); } catch (e) {}
+      mapBox.addSubview_(pin);
+
+      var hint = makeLabel([16, 262, panelW - 32, 16], 11, false, soft);
+      hint.setText_("Move the map. The pin marks the center.");
+      mapBox.addSubview_(hint);
+
+      var btnUse = makeButton([16, 284, panelW - 32, 34], "Use this point", blue, white);
+      btnUse.addTarget_action_forControlEvents_(ctrl, "pdMapUse:", 64);
+      mapBox.addSubview_(btnUse);
+    }
+  } catch (e) {
+    try { log("PinDrop map view failed: " + e); } catch (x) {}
+    mapBox = null;
+    map = null;
+  }
+
   ui = {
     win: win,
     ctrl: ctrl,
@@ -400,7 +573,9 @@ function buildUI() {
     field: field,
     msg: msg,
     saved: saved,
-    savedOpen: false,
+    mapBox: mapBox,
+    map: map,
+    extra: "none",
     panelW: panelW
   };
   return ui;
