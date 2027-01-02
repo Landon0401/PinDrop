@@ -1,9 +1,17 @@
-// WhatsApp Location Spoofer - a jinsb tweak for an app ("app" in package.json).
+// Location Spoofer - a jinsb tweak for an app ("app" in package.json).
 //
-// It hooks the CLLocation getters so that WhatsApp reads the location set in
+// It hooks the CLLocation getters so that the app reads the location set in
 // the tweak settings (jinsb > Tweaks tab). In jinsb, a hook runs only when the
 // app calls the method on its main thread; calls on other threads get the real
 // location.
+//
+// The settings are read once and kept in `cfg`. The hooks only read `cfg`, so
+// a hook does no parsing and no setting lookup on each call. `onPrefs` and
+// `onSwitch` read the settings again.
+//
+// Only coordinate, horizontalAccuracy, verticalAccuracy and altitude are
+// hooked. Version 1.1.0 also hooked speed and course; that crashed WhatsApp
+// on a real phone, so those two hooks are removed.
 
 // Saved places: the choice labels in package.json must match these names.
 var PLACES = {
@@ -62,7 +70,7 @@ var seenWarnings = {};
 function warnOnce(msg) {
   if (seenWarnings[msg]) return;
   seenWarnings[msg] = true;
-  log(msg);
+  try { log(msg); } catch (e) {}
 }
 
 function baseCoordinate() {
@@ -107,36 +115,56 @@ function jitter(base, radius) {
   return [lat, lon];
 }
 
-function spoofedCoordinate() {
-  if (!pref("enabled")) return null;
-  var base = baseCoordinate();
-  if (!base) return null;
-  return jitter(base, Number(pref("jitter")) || 0);
+// What the hooks use. coord is [latitude, longitude] or null (use the real location).
+var cfg = { coord: null, acc: 5, alt: 10 };
+
+function readConfig() {
+  cfg.coord = null;
+  try {
+    if (!pref("enabled")) return;
+    var base = baseCoordinate();
+    if (!base) return;
+    var radius = Number(pref("jitter"));
+    if (!(radius > 0)) radius = 0;
+    var c = jitter(base, radius);
+    if (!valid(c[0], c[1])) return;
+    var a = Number(pref("accuracy"));
+    if (!isFinite(a) || a <= 0) a = 5;
+    var al = Number(pref("altitude"));
+    if (!isFinite(al)) al = 10;
+    cfg.coord = c;
+    cfg.acc = a;
+    cfg.alt = al;
+  } catch (e) {
+    cfg.coord = null;
+    warnOnce("settings could not be read; using the real location");
+  }
 }
 
-function accuracy() {
-  var a = Number(pref("accuracy"));
-  if (!isFinite(a) || a <= 0) a = 5;
-  return a;
+readConfig();
+if (typeof onPrefs === "function") onPrefs(readConfig);
+if (typeof onSwitch === "function") {
+  onSwitch(function (on) {
+    if (on) readConfig();
+    else cfg.coord = null;
+  });
 }
 
-function altitude() {
-  var a = Number(pref("altitude"));
-  return isFinite(a) ? a : 10;
-}
-
-// The coordinate of every CLLocation WhatsApp reads:
+// The coordinate of every CLLocation the app reads:
 // [latitude, longitude], or the real value when spoofing is off or invalid.
-hook("CLLocation", "coordinate", (self, orig) => {
-  const c = spoofedCoordinate();
-  return c ? c : orig();
+hook("CLLocation", "coordinate", function (self, orig) {
+  return cfg.coord ? [cfg.coord[0], cfg.coord[1]] : orig();
 });
 
 // A clean, valid reading so that static and live location updates are accepted.
-hook("CLLocation", "horizontalAccuracy", (self, orig) => spoofedCoordinate() ? accuracy() : orig());
-hook("CLLocation", "verticalAccuracy", (self, orig) => spoofedCoordinate() ? accuracy() : orig());
-hook("CLLocation", "altitude", (self, orig) => spoofedCoordinate() ? altitude() : orig());
-hook("CLLocation", "speed", (self, orig) => spoofedCoordinate() ? 0.0 : orig());
-hook("CLLocation", "course", (self, orig) => spoofedCoordinate() ? -1.0 : orig());
+hook("CLLocation", "horizontalAccuracy", function (self, orig) {
+  return cfg.coord ? cfg.acc : orig();
+});
+hook("CLLocation", "verticalAccuracy", function (self, orig) {
+  return cfg.coord ? cfg.acc : orig();
+});
+hook("CLLocation", "altitude", function (self, orig) {
+  return cfg.coord ? cfg.alt : orig();
+});
 
 log("PinDrop Location Spoofer loaded");

@@ -67,8 +67,6 @@ The four tweaks use the same settings:
 - **Random offset (metres)**: moves the point by up to this many metres. The
   offset is picked once, so the point stays steady.
 
-Each app also sees a speed of 0 m/s and an invalid course (the phone is still).
-
 ## Limits
 
 - jinsb runs a hook only when the app calls the method on its main thread.
@@ -89,5 +87,5 @@ Each app also sees a speed of 0 m/s and an invalid course (the phone is still).
   map setting type, so a tweak can not show a map view in the jinsb app.
   Use a saved place or a Maps link instead.
 - `tweak.js` hooks `coordinate`, `horizontalAccuracy`, `verticalAccuracy`,
-  `altitude`, `speed` and `course` on `CLLocation`. `timestamp` is not changed:
+  and `altitude` on `CLLocation`. `timestamp` is not changed:
   fresh locations from CoreLocation already have the current time.
